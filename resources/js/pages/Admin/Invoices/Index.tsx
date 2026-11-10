@@ -32,6 +32,8 @@ interface InvoiceRow {
     discount: number;
     total_amount: number;
     paid_amount: number;
+    // Discounts given when paying (lower the balance; not money received)
+    discount_given: number;
     pending_amount: number;
     payment_status: 'paid' | 'partial' | 'unpaid' | 'refunded';
     // Refund: what was given back and the charges kept (once refunded)
@@ -155,10 +157,10 @@ export default function InvoicesIndex() {
     // Edit → INVE…, Amendment → INVA… (the same edit screens; the mode decides how it's counted)
     const editInvoice = (inv: InvoiceRow, mode: 'edit' | 'amend') =>
         router.visit(inv.can_edit ? `/admin/invoices/${inv.uid}/${mode}` : inv.booking_url);
-    const savePayment = (methods: Record<string, number>, cardLast4: string) => {
+    const savePayment = (payment: PaymentInput) => {
         if (!paying) return;
         setBusy(`pay-${paying.uid}`);
-        router.post(`/admin/invoices/${paying.uid}/pay`, { methods, card_last4: cardLast4 || null }, {
+        router.post(`/admin/invoices/${paying.uid}/pay`, { ...payment }, {
             preserveScroll: true,
             onSuccess: () => setPaying(null),
             onError: (errs) => toast.error(Object.values(errs)[0] ?? 'Something went wrong'),
@@ -720,38 +722,71 @@ export default function InvoicesIndex() {
     );
 }
 
-/** "Pay Invoice": who it's for, the amounts, and the payment split across methods. */
+/** A card in the Pay popup: credit or debit, its last 4 digits, and the amount on it. */
+interface CardLine { type: 'credit_card' | 'debit_card'; last4: string; amount: string }
+
+export interface PaymentInput {
+    methods: Record<string, number>;
+    cards: { type: string; last4: string; amount: number }[];
+    discount: number;
+    discount_note: string;
+}
+
+/** "Pay Invoice": who it's for, the amounts, and the payment split across cards, cash, bank transfer and a discount. */
 function PayInvoiceModal({ invoice, modes, busy, onClose, onPay }: {
     invoice: InvoiceRow;
     modes: Record<string, string>;
     busy: boolean;
     onClose: () => void;
-    onPay: (methods: Record<string, number>, cardLast4: string) => void;
+    onPay: (payment: PaymentInput) => void;
 }) {
     const money = (n: number) => `${invoice.currency_symbol} ${n.toFixed(2)}`;
+    // Cash, bank transfer…: one amount each (cards have their own lines)
+    const otherModes = Object.entries(modes).filter(([m]) => m !== 'credit_card' && m !== 'debit_card');
     const [checked, setChecked] = useState<Record<string, boolean>>({});
     const [amounts, setAmounts] = useState<Record<string, string>>({});
-    const [cardLast4, setCardLast4] = useState('');
+    const [cards, setCards] = useState<CardLine[]>([]);
+    const [discount, setDiscount] = useState('');
+    const [discountNote, setDiscountNote] = useState('');
+    // Pay the whole pending amount now, or part of it (the rest stays as the balance)
+    const [payType, setPayType] = useState<'full' | 'part'>('full');
+    const [partAmount, setPartAmount] = useState('');
+    const target = payType === 'full' ? invoice.pending_amount : Math.min(Number(partAmount) || 0, invoice.pending_amount);
+    const partTooMuch = payType === 'part' && (Number(partAmount) || 0) > invoice.pending_amount + 0.005;
 
-    const paying = Object.keys(modes).reduce((sum, m) => sum + (checked[m] ? Number(amounts[m]) || 0 : 0), 0);
-    const paidAfter = invoice.paid_amount + paying;
-    const pendingAfter = Math.max(invoice.total_amount - paidAfter, 0);
-    const tooMuch = paying > invoice.pending_amount + 0.005;
-    const usesCard = !!(checked.credit_card || checked.debit_card);
-    const cardInvalid = usesCard && !/^\d{4}$/.test(cardLast4);
+    const cardsTotal = cards.reduce((sum, c) => sum + (Number(c.amount) || 0), 0);
+    const othersTotal = otherModes.reduce((sum, [m]) => sum + (checked[m] ? Number(amounts[m]) || 0 : 0), 0);
+    const paying = cardsTotal + othersTotal;
+    const discountNow = Number(discount) || 0;
+    const settling = paying + discountNow;
+    const pendingAfter = Math.max(invoice.pending_amount - settling, 0);
+    const tooMuch = settling > invoice.pending_amount + 0.005;
+    const cardInvalid = cards.some((c) => !/^\d{4}$/.test(c.last4) || !(Number(c.amount) > 0));
 
-    // Ticking a method fills it with what is still pending
+    // What's still to cover of the amount being settled now (all that's pending, or the part)
+    const leftToCover = () => Math.max(target - paying - discountNow, 0);
+
     const toggle = (mode: string, on: boolean) => {
         setChecked({ ...checked, [mode]: on });
         if (on && !Number(amounts[mode])) {
-            const left = Math.max(invoice.pending_amount - paying, 0);
-            setAmounts({ ...amounts, [mode]: left.toFixed(2) });
+            const left = leftToCover();
+            setAmounts({ ...amounts, [mode]: left > 0 ? left.toFixed(2) : '' });
         }
     };
 
+    const addCard = () => {
+        const left = leftToCover();
+        setCards([...cards, { type: 'credit_card', last4: '', amount: left > 0 ? left.toFixed(2) : '' }]);
+    };
+    const patchCard = (index: number, patch: Partial<CardLine>) => setCards(cards.map((c, i) => (i === index ? { ...c, ...patch } : c)));
+
     const submit = () => {
-        const methods = Object.fromEntries(Object.keys(modes).filter((m) => checked[m] && Number(amounts[m]) > 0).map((m) => [m, Number(amounts[m])]));
-        onPay(methods, cardLast4);
+        onPay({
+            methods: Object.fromEntries(otherModes.filter(([m]) => checked[m] && Number(amounts[m]) > 0).map(([m]) => [m, Number(amounts[m])])),
+            cards: cards.filter((c) => Number(c.amount) > 0).map((c) => ({ type: c.type, last4: c.last4, amount: Number(c.amount) })),
+            discount: discountNow,
+            discount_note: discountNote.trim(),
+        });
     };
 
     const box = { background: '#f8f9fb', borderRadius: 8, padding: '16px 18px' } as const;
@@ -794,6 +829,7 @@ function PayInvoiceModal({ invoice, modes, busy, onClose, onPay }: {
                                 ['SubTotal:', invoice.subtotal, readOnly],
                                 ['Discount:', invoice.discount, readOnly],
                                 ['Total:', invoice.total_amount, highlight],
+                                ...(invoice.discount_given > 0 ? [['Discount given when paying:', invoice.discount_given, readOnly]] : []),
                             ].map(([label, value, style]) => (
                                 <div key={label as string} className="d-flex justify-content-between align-items-center mb-2">
                                     <span>{label as string}</span>
@@ -802,38 +838,82 @@ function PayInvoiceModal({ invoice, modes, busy, onClose, onPay }: {
                             ))}
                         </div>
 
+                        {/* Full or part payment */}
+                        <div className="mb-3" style={box}>
+                            <div className="fw-semibold mb-2">How much is being paid now?</div>
+                            <div className="d-flex flex-wrap gap-4 mb-2">
+                                <div className="form-check mb-0">
+                                    <input className="form-check-input" type="radio" id="pay-full" checked={payType === 'full'} onChange={() => setPayType('full')} />
+                                    <label className="form-check-label" htmlFor="pay-full">Pay in full <span className="text-muted">({money(invoice.pending_amount)})</span></label>
+                                </div>
+                                <div className="form-check mb-0">
+                                    <input className="form-check-input" type="radio" id="pay-part" checked={payType === 'part'} onChange={() => setPayType('part')} />
+                                    <label className="form-check-label" htmlFor="pay-part">Part payment</label>
+                                </div>
+                            </div>
+                            {payType === 'part' && (
+                                <div className="d-flex align-items-center gap-2 mb-2">
+                                    <span>Amount to pay now:</span>
+                                    <div className="input-group input-group-sm" style={{ width: 170 }}>
+                                        <span className="input-group-text">{invoice.currency_symbol}</span>
+                                        <input
+                                            type="number"
+                                            min="0.01"
+                                            step="0.01"
+                                            className={`form-control ${partTooMuch ? 'is-invalid' : ''}`}
+                                            placeholder="0.00"
+                                            aria-label="Amount to pay now"
+                                            value={partAmount}
+                                            autoFocus
+                                            onChange={(e) => setPartAmount(e.target.value)}
+                                        />
+                                    </div>
+                                    {partTooMuch && <span className="text-danger small">More than the pending {money(invoice.pending_amount)}</span>}
+                                </div>
+                            )}
+                            <div className="d-flex flex-wrap gap-4 small">
+                                <span>Already paid: <strong className="text-success">{money(invoice.paid_amount)}</strong></span>
+                                <span>Paying now: <strong>{money(paying)}</strong></span>
+                                {discountNow > 0 && <span>Discount now: <strong>{money(discountNow)}</strong></span>}
+                                <span>Balance after this payment: <strong className={pendingAfter > 0 ? 'text-danger' : 'text-success'}>{money(pendingAfter)}</strong></span>
+                            </div>
+                        </div>
+
                         {/* Payment Methods */}
-                        <div style={box}>
+                        <div className="mb-3" style={box}>
                             <div className="d-flex justify-content-between align-items-center mb-3">
                                 <span className="fw-semibold">Payment Methods</span>
                                 <span className="small">
-                                    <span className="text-success me-3">Paid: {money(paidAfter)}</span>
+                                    <span className="text-success me-3">Paid: {money(invoice.paid_amount + paying)}</span>
                                     <span className="text-danger">Pending Amount: {money(pendingAfter)}</span>
                                 </span>
                             </div>
-                            <div className="d-flex justify-content-between align-items-center mb-3">
-                                <span>Card Last 4 Digit:{usesCard && <span className="text-danger"> *</span>}</span>
-                                <input
-                                    className={`form-control form-control-sm ${usesCard && cardLast4 && cardInvalid ? 'is-invalid' : ''}`}
-                                    style={{ width: 140 }}
-                                    inputMode="numeric"
-                                    maxLength={4}
-                                    placeholder="1234"
-                                    value={cardLast4}
-                                    onChange={(e) => setCardLast4(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                                />
+
+                            {/* Cards: as many as were used */}
+                            <div className="d-flex justify-content-between align-items-center mb-2">
+                                <span className="fw-semibold small"><i className="fa fa-credit-card me-1"></i>Cards</span>
+                                <button type="button" className="btn btn-sm btn-outline-primary py-0" onClick={addCard} disabled={cards.length >= 20}>
+                                    <i className="fa fa-plus me-1"></i>Add card
+                                </button>
                             </div>
-                            {Object.entries(modes).map(([mode, label]) => (
-                                <div key={mode} className="d-flex align-items-center gap-2 mb-2">
+                            {cards.length === 0 && <div className="text-muted small mb-3">No card. Use <strong>Add card</strong> for each card used (credit or debit).</div>}
+                            {cards.map((card, index) => (
+                                <div key={index} className="d-flex flex-wrap align-items-center gap-2 mb-2">
+                                    <span className="text-muted small" style={{ width: 52 }}>Card {index + 1}</span>
+                                    <select className="form-select form-select-sm" style={{ width: 165 }} aria-label={`Card ${index + 1} type`} value={card.type} onChange={(e) => patchCard(index, { type: e.target.value as CardLine['type'] })}>
+                                        <option value="credit_card">Credit card</option>
+                                        <option value="debit_card">Debit card</option>
+                                    </select>
                                     <input
-                                        id={`pay-${mode}`}
-                                        type="checkbox"
-                                        className="form-check-input m-0"
-                                        checked={!!checked[mode]}
-                                        onChange={(e) => toggle(mode, e.target.checked)}
-                                        disabled={invoice.pending_amount <= 0}
+                                        className={`form-control form-control-sm ${card.last4 && !/^\d{4}$/.test(card.last4) ? 'is-invalid' : ''}`}
+                                        style={{ width: 110 }}
+                                        inputMode="numeric"
+                                        maxLength={4}
+                                        placeholder="Last 4 digits"
+                                        aria-label={`Card ${index + 1} last 4 digits`}
+                                        value={card.last4}
+                                        onChange={(e) => patchCard(index, { last4: e.target.value.replace(/\D/g, '').slice(0, 4) })}
                                     />
-                                    <label htmlFor={`pay-${mode}`} className="mb-0" style={{ minWidth: 95 }}>{label}:</label>
                                     <div className="input-group input-group-sm" style={{ width: 150 }}>
                                         <span className="input-group-text">{invoice.currency_symbol}</span>
                                         <input
@@ -842,25 +922,74 @@ function PayInvoiceModal({ invoice, modes, busy, onClose, onPay }: {
                                             step="0.01"
                                             className="form-control"
                                             placeholder="0.00"
-                                            value={amounts[mode] ?? ''}
-                                            disabled={!checked[mode]}
-                                            onChange={(e) => setAmounts({ ...amounts, [mode]: e.target.value })}
+                                            aria-label={`Card ${index + 1} amount`}
+                                            value={card.amount}
+                                            onChange={(e) => patchCard(index, { amount: e.target.value })}
                                         />
                                     </div>
+                                    <button type="button" className="btn btn-sm btn-outline-danger py-0" title="Remove card" onClick={() => setCards(cards.filter((_, i) => i !== index))}>
+                                        <i className="fa fa-times"></i>
+                                    </button>
                                 </div>
                             ))}
-                            {tooMuch && <div className="text-danger small mt-2">The payment is more than the pending amount ({money(invoice.pending_amount)}).</div>}
-                            {usesCard && cardInvalid && <div className="text-danger small mt-1">Enter the card's last 4 digits.</div>}
+
+                            {/* Cash, bank transfer */}
+                            <div className="border-top pt-3 mt-2">
+                                {otherModes.map(([mode, label]) => (
+                                    <div key={mode} className="d-flex align-items-center gap-2 mb-2">
+                                        <input
+                                            id={`pay-${mode}`}
+                                            type="checkbox"
+                                            className="form-check-input m-0"
+                                            checked={!!checked[mode]}
+                                            onChange={(e) => toggle(mode, e.target.checked)}
+                                            disabled={invoice.pending_amount <= 0}
+                                        />
+                                        <label htmlFor={`pay-${mode}`} className="mb-0" style={{ minWidth: 95 }}>{label}:</label>
+                                        <div className="input-group input-group-sm" style={{ width: 150 }}>
+                                            <span className="input-group-text">{invoice.currency_symbol}</span>
+                                            <input
+                                                type="number"
+                                                min="0"
+                                                step="0.01"
+                                                className="form-control"
+                                                placeholder="0.00"
+                                                aria-label={`${label} amount`}
+                                                value={amounts[mode] ?? ''}
+                                                disabled={!checked[mode]}
+                                                onChange={(e) => setAmounts({ ...amounts, [mode]: e.target.value })}
+                                            />
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
                         </div>
+
+                        {/* Discount given now */}
+                        <div style={box}>
+                            <div className="fw-semibold mb-2"><i className="fa fa-tag me-1"></i>Discount <span className="text-muted fw-normal small">— optional; lowers the balance, isn't money received</span></div>
+                            <div className="d-flex flex-wrap align-items-center gap-2">
+                                <div className="input-group input-group-sm" style={{ width: 150 }}>
+                                    <span className="input-group-text">{invoice.currency_symbol}</span>
+                                    <input type="number" min="0" step="0.01" className="form-control" placeholder="0.00" aria-label="Discount amount" value={discount} onChange={(e) => setDiscount(e.target.value)} />
+                                </div>
+                                <input className="form-control form-control-sm" style={{ maxWidth: 360 }} placeholder="Reason (e.g. loyal customer)" aria-label="Discount reason" maxLength={255} value={discountNote} onChange={(e) => setDiscountNote(e.target.value)} />
+                            </div>
+                        </div>
+
+                        {tooMuch && <div className="text-danger small mt-2">The payment and discount are more than the pending amount ({money(invoice.pending_amount)}).</div>}
+                        {cards.length > 0 && cardInvalid && <div className="text-danger small mt-1">Enter the last 4 digits and an amount for each card.</div>}
                     </div>
                     <div className="modal-footer justify-content-center">
                         <button
                             type="button"
                             className="btn btn-success px-4"
                             onClick={submit}
-                            disabled={busy || paying <= 0 || tooMuch || cardInvalid}
+                            disabled={busy || settling <= 0 || tooMuch || cardInvalid}
                         >
-                            {busy ? 'Saving…' : 'Pay'}
+                            {busy ? 'Saving…' : settling > 0
+                                ? `Pay ${money(paying)}${discountNow > 0 ? ` + ${money(discountNow)} discount` : ''}${settling + 0.005 < invoice.pending_amount ? ' (part payment)' : ''}`
+                                : 'Pay'}
                         </button>
                     </div>
                 </div>

@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
 import axios from 'axios';
+import ConfirmDialog from '@/components/ConfirmDialog';
 
 export interface ConfigField {
     id: number;
@@ -13,6 +14,9 @@ export interface ConfigField {
     declaration?: string | null;
     // The field's own section; it's "moved" for this visa when listed elsewhere
     home_section_id: number;
+    // Created by hand (Add Field): can be deleted. used_by = visas that have it on
+    is_custom?: boolean;
+    used_by?: number;
     enabled: boolean;
     required: boolean;
 }
@@ -91,8 +95,17 @@ const moveBefore = <T extends { id: number }>(list: T[], dragId: number, targetI
 
 export default function VisaFieldConfig({ visaUid, visaName, countryLabel, initial, fieldTypes, followUpTypes }: Props) {
     const [sections, setSections] = useState<ConfigSection[]>(initial);
-    const [expanded, setExpanded] = useState<Set<number>>(new Set());
+    // The assigned sections start open, so their fields show straight away
+    const [expanded, setExpanded] = useState<Set<number>>(
+        () => new Set(initial.filter((s) => s.enabled && s.fields.some((f) => f.enabled)).map((s) => s.id)),
+    );
     const [search, setSearch] = useState('');
+    // View: only what's assigned to this visa (default, when something is), or everything to choose from
+    const [showMode, setShowMode] = useState<'assigned' | 'all'>(
+        initial.some((s) => s.enabled && s.fields.some((f) => f.enabled)) ? 'assigned' : 'all',
+    );
+    // One section, or all
+    const [sectionFilter, setSectionFilter] = useState<number | 'all'>('all');
     const [saving, setSaving] = useState(false);
     const [dirty, setDirty] = useState(false);
     const [message, setMessage] = useState<{ type: 'success' | 'danger'; text: string } | null>(null);
@@ -189,6 +202,32 @@ export default function VisaFieldConfig({ visaUid, visaName, countryLabel, initi
         setDraft(null);
     };
 
+    // ---- delete a field created by hand (from every visa; saved straight away) ----
+    const [deleting, setDeleting] = useState<ConfigField | null>(null);
+    const [busyDelete, setBusyDelete] = useState(false);
+
+    const deleteField = async () => {
+        if (!deleting) return;
+        setBusyDelete(true);
+        try {
+            const { data } = await axios.delete(`/admin/visa-services/${visaUid}/fields/${deleting.id}`);
+            // Gone from the list, wherever it is (it doesn't change this visa's other unsaved choices)
+            setSections((prev) => prev.map((s) => ({ ...s, fields: s.fields.filter((f) => f.id !== deleting.id) })));
+            setMessage({
+                type: 'success',
+                text: data.removed_completely
+                    ? `“${deleting.field_name}” deleted.`
+                    : `“${deleting.field_name}” removed from every visa. Applications that already answered it keep their answers.`,
+            });
+        } catch (e) {
+            const msg = axios.isAxiosError(e) ? (e.response?.data?.message as string | undefined) : undefined;
+            setMessage({ type: 'danger', text: msg || 'Could not delete the field.' });
+        } finally {
+            setBusyDelete(false);
+            setDeleting(null);
+        }
+    };
+
     const sectionName = (id: number) => sections.find((s) => s.id === id)?.section_name ?? '';
 
     // ---- drag and drop (handle-initiated, native HTML5) ----
@@ -237,16 +276,21 @@ export default function VisaFieldConfig({ visaUid, visaName, countryLabel, initi
 
     // ---- search ----
     const visibleSections = useMemo(() => {
-        if (!searching) return sections.map((section) => ({ section, fields: section.fields }));
+        const assignedOnly = showMode === 'assigned';
         return sections
-            .map((section) => ({
-                section,
-                fields: section.section_name.toLowerCase().includes(term)
-                    ? section.fields
-                    : section.fields.filter((field) => field.field_name.toLowerCase().includes(term)),
-            }))
-            .filter(({ fields }) => fields.length > 0);
-    }, [sections, term, searching]);
+            .filter((section) => sectionFilter === 'all' || section.id === sectionFilter)
+            // "Assigned only": sections switched on for this visa, with their chosen fields
+            .filter((section) => !assignedOnly || section.enabled)
+            .map((section) => {
+                let fields = assignedOnly ? section.fields.filter((field) => field.enabled) : section.fields;
+                if (searching && !section.section_name.toLowerCase().includes(term)) {
+                    fields = fields.filter((field) => field.field_name.toLowerCase().includes(term));
+                }
+                return { section, fields };
+            })
+            // Hide sections with nothing to show, except a chosen section (so its "Add Field" stays reachable)
+            .filter(({ fields }) => fields.length > 0 || (!searching && (sectionFilter !== 'all' || !assignedOnly)));
+    }, [sections, term, searching, showMode, sectionFilter]);
 
     const enabledSections = sections.filter((section) => section.enabled).length;
     const enabledFields = sections.reduce(
@@ -313,8 +357,49 @@ export default function VisaFieldConfig({ visaUid, visaName, countryLabel, initi
                     </div>
                 )}
 
-                <div className="row g-2 mb-3">
-                    <div className="col-md-6">
+                <div className="row g-2 mb-3 align-items-center">
+                    <div className="col-md-auto">
+                        {/* Assigned only / All */}
+                        <div className="btn-group btn-group-sm" role="group" aria-label="Show">
+                            <button
+                                type="button"
+                                className={`btn ${showMode === 'assigned' ? 'btn-primary' : 'btn-outline-primary'}`}
+                                onClick={() => setShowMode('assigned')}
+                            >
+                                <i className="fa fa-check-square me-1"></i>Assigned only
+                            </button>
+                            <button
+                                type="button"
+                                className={`btn ${showMode === 'all' ? 'btn-primary' : 'btn-outline-primary'}`}
+                                onClick={() => setShowMode('all')}
+                            >
+                                <i className="fa fa-list me-1"></i>All
+                            </button>
+                        </div>
+                    </div>
+                    <div className="col-md-3">
+                        <select
+                            className="form-select form-select-sm"
+                            value={sectionFilter}
+                            onChange={(e) => {
+                                const v = e.target.value === 'all' ? 'all' : Number(e.target.value);
+                                setSectionFilter(v);
+                                // Open the chosen section straight away
+                                if (v !== 'all') setExpanded((prev) => new Set(prev).add(v));
+                            }}
+                            aria-label="Section"
+                        >
+                            <option value="all">All sections</option>
+                            {sections
+                                .filter((s) => showMode === 'all' || s.enabled)
+                                .map((s) => (
+                                    <option key={s.id} value={s.id}>
+                                        {s.section_name} ({s.fields.filter((f) => f.enabled).length}/{s.fields.length})
+                                    </option>
+                                ))}
+                        </select>
+                    </div>
+                    <div className="col-md">
                         <input
                             type="text"
                             className="form-control form-control-sm"
@@ -323,7 +408,7 @@ export default function VisaFieldConfig({ visaUid, visaName, countryLabel, initi
                             onChange={(e) => setSearch(e.target.value)}
                         />
                     </div>
-                    <div className="col-md-6 d-flex flex-wrap justify-content-md-end gap-2">
+                    <div className="col-md-auto d-flex flex-wrap justify-content-md-end gap-2">
                         <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setAll(true)}>
                             Select All
                         </button>
@@ -475,6 +560,18 @@ export default function VisaFieldConfig({ visaUid, visaName, countryLabel, initi
                                                         >
                                                             <i className="fa fa-pen"></i>
                                                         </button>
+                                                        {/* Only fields created by hand can be deleted */}
+                                                        {field.is_custom && (
+                                                            <button
+                                                                type="button"
+                                                                className="btn btn-link btn-sm p-0 text-danger"
+                                                                onClick={() => setDeleting(field)}
+                                                                title="Delete this field"
+                                                                aria-label={`Delete ${field.field_name}`}
+                                                            >
+                                                                <i className="fa fa-trash"></i>
+                                                            </button>
+                                                        )}
                                                         <label
                                                             className="d-flex align-items-center gap-1 mb-0 small text-muted"
                                                             style={{ cursor: field.enabled ? 'pointer' : 'not-allowed' }}
@@ -504,6 +601,19 @@ export default function VisaFieldConfig({ visaUid, visaName, countryLabel, initi
                     })}
                 </div>
             </div>
+
+            <ConfirmDialog
+                isOpen={!!deleting}
+                title="Delete field?"
+                message={deleting
+                    ? `“${deleting.field_name}” will be removed from ${(deleting.used_by ?? 0) > 1 ? `all ${deleting.used_by} visas that use it` : 'every visa'}. This can't be undone.`
+                    : ''}
+                confirmText="Delete"
+                loadingText="Deleting..."
+                isLoading={busyDelete}
+                onConfirm={deleteField}
+                onCancel={() => setDeleting(null)}
+            />
 
             {draft && (
                 <FieldEditor

@@ -268,12 +268,34 @@
     if (! empty($details['payment']['paid_on'])) {
         $paymentRows[] = [$details['payment']['mode'], (float) ($details['payment']['amount'] ?? 0), $details['payment']['paid_on'], null];
     }
+    // Discounts given when paying: they lower the balance, but aren't money received
+    $paymentDiscounts = [];
     foreach ($details['payments'] ?? [] as $p) {
-        foreach ($p['methods'] ?? [] as $mode => $amount) {
-            $paymentRows[] = [$mode, (float) $amount, $p['paid_on'], in_array($mode, ['credit_card', 'debit_card'], true) ? ($p['card_last4'] ?? null) : null];
+        if (! empty($p['cards'])) {
+            // Each card on its own line (last 4 digits), then cash / bank transfer
+            foreach ($p['cards'] as $card) {
+                $paymentRows[] = [$card['type'], (float) $card['amount'], $p['paid_on'], $card['last4'] ?? null];
+            }
+            foreach ($p['methods'] ?? [] as $mode => $amount) {
+                if (! in_array($mode, ['credit_card', 'debit_card'], true)) {
+                    $paymentRows[] = [$mode, (float) $amount, $p['paid_on'], null];
+                }
+            }
+        } else {
+            foreach ($p['methods'] ?? [] as $mode => $amount) {
+                $paymentRows[] = [$mode, (float) $amount, $p['paid_on'], in_array($mode, ['credit_card', 'debit_card'], true) ? ($p['card_last4'] ?? null) : null];
+            }
+        }
+        if ((float) ($p['discount'] ?? 0) > 0) {
+            $paymentDiscounts[] = [(float) $p['discount'], $p['discount_note'] ?? null, $p['paid_on']];
         }
     }
-    $paymentMode = 'CASH';
+    // What's been paid so far, and what's still owed (part payments with "Pay")
+    $amountPaid = round(array_sum(array_column($paymentRows, 1)), 2);
+    $discountGiven = round(array_sum(array_column($paymentDiscounts, 0)), 2);
+    $balanceDue = round(max($price - $amountPaid - $discountGiven, 0), 2);
+    $paymentStatus = $amountPaid + $discountGiven <= 0 ? 'UNPAID' : ($balanceDue <= 0.005 ? 'PAID' : 'PARTIALLY PAID');
+    $statusColor = ['PAID' => '#198754', 'PARTIALLY PAID' => '#e6a700', 'UNPAID' => '#dc3545'][$paymentStatus];
     $terms = config('document_sign.terms');
 @endphp
 
@@ -580,14 +602,50 @@
                         <td>{{ \Carbon\Carbon::parse($paidOn)->format('d-m-Y') }}</td>
                     </tr>
                 @empty
+                    @if(empty($paymentDiscounts))
                     <tr>
-                        <td>{{ strtoupper($paymentMode) }}</td>
-                        <td>{{ $currency }} {{ number_format($price, 2) }}</td>
-                        <td>{{ $booking->created_at->format('d-m-Y') }}</td>
+                        <td colspan="3" style="text-align:center; color:#6c757d;">No payment received yet</td>
                     </tr>
+                    @endif
                 @endforelse
+                @foreach($paymentDiscounts as [$discountAmount, $discountNote, $discountOn])
+                    <tr>
+                        <td>DISCOUNT{{ $discountNote ? ' (' . strtoupper($discountNote) . ')' : '' }}</td>
+                        <td>- {{ $currency }} {{ number_format($discountAmount, 2) }}</td>
+                        <td>{{ \Carbon\Carbon::parse($discountOn)->format('d-m-Y') }}</td>
+                    </tr>
+                @endforeach
             </tbody>
         </table>
+
+        {{-- Paid so far and the balance still to pay (not on a refunded invoice: its CANCELLATION part says what's left) --}}
+        @if(empty($details['refund']))
+        <table style="border:none; margin-left:auto; margin-top:8px; min-width:280px;">
+            <tr>
+                <td style="border:none; text-align:right; font-weight:bold; padding:3px 8px;">Invoice Total:</td>
+                <td style="border:none; text-align:right; padding:3px 0;">{{ $currency }}{{ number_format($price, 2) }}</td>
+            </tr>
+            @if($discountGiven > 0)
+            <tr>
+                <td style="border:none; text-align:right; font-weight:bold; padding:3px 8px;">Discount:</td>
+                <td style="border:none; text-align:right; padding:3px 0;">- {{ $currency }}{{ number_format($discountGiven, 2) }}</td>
+            </tr>
+            @endif
+            <tr>
+                <td style="border:none; text-align:right; font-weight:bold; padding:3px 8px;">Amount Paid:</td>
+                <td style="border:none; text-align:right; padding:3px 0; color:#198754;">{{ $currency }}{{ number_format($amountPaid, 2) }}</td>
+            </tr>
+            <tr>
+                <td style="border:none; border-top:1px solid #ccc; text-align:right; font-weight:bold; padding:5px 8px; font-size:16px;">Balance Due:</td>
+                <td style="border:none; border-top:1px solid #ccc; text-align:right; padding:5px 0; font-weight:bold; font-size:16px; color:{{ $balanceDue > 0 ? '#dc3545' : '#198754' }};">{{ $currency }}{{ number_format($balanceDue, 2) }}</td>
+            </tr>
+            <tr>
+                <td colspan="2" style="border:none; text-align:right; padding-top:6px;">
+                    <span style="display:inline-block; padding:3px 12px; border-radius:4px; font-weight:bold; font-size:12px; letter-spacing:0.5px; color:#fff; background: {{ $statusColor }};">{{ $paymentStatus }}</span>
+                </td>
+            </tr>
+        </table>
+        @endif
     </div>
 
 

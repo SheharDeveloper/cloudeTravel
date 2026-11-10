@@ -127,13 +127,31 @@ class InvoiceController extends Controller
     {
         $this->authorizeInvoice('pay');
         $validated = $request->validate([
-            'methods' => 'required|array',
+            'methods' => 'present|array',
             'methods.*' => 'nullable|numeric|min:0',
             'card_last4' => 'nullable|digits:4',
+            // Any number of cards: credit / debit, last 4 digits, amount
+            'cards' => 'nullable|array|max:20',
+            'cards.*.type' => 'required|in:credit_card,debit_card',
+            'cards.*.last4' => 'required|digits:4',
+            'cards.*.amount' => 'required|numeric|min:0.01',
+            // A discount given now (lowers the balance)
+            'discount' => 'nullable|numeric|min:0',
+            'discount_note' => 'nullable|string|max:255',
         ], [
             'card_last4.digits' => 'Enter the last 4 digits of the card.',
+            'cards.*.last4.required' => 'Enter the last 4 digits of each card.',
+            'cards.*.last4.digits' => 'Enter the last 4 digits of each card.',
+            'cards.*.amount.min' => 'Enter an amount for each card.',
         ]);
-        $booking = $this->invoices->addPayment($uid, $validated['methods'], $validated['card_last4'] ?? null);
+        $booking = $this->invoices->addPayment(
+            $uid,
+            $validated['methods'] ?? [],
+            $validated['card_last4'] ?? null,
+            $validated['cards'] ?? [],
+            (float) ($validated['discount'] ?? 0),
+            $validated['discount_note'] ?? null,
+        );
 
         return back()->with('success', "Payment recorded for invoice {$booking->invoice_number}.");
     }

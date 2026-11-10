@@ -9,6 +9,20 @@ use Illuminate\Support\Str;
 
 class VisaSectionSeeder extends Seeder
 {
+    /** The standard fields, as "section_slug|field_slug" (anything else was created by hand). */
+    public static function standardKeys(): array
+    {
+        $seeder = new static();
+        $keys = [];
+        foreach ($seeder->applicationFields() as $sectionName => $fieldNames) {
+            foreach ($seeder->fieldSlugs($fieldNames) as [, $slug]) {
+                $keys[] = Str::slug($sectionName, '_') . '|' . $slug;
+            }
+        }
+
+        return $keys;
+    }
+
     public function run(): void
     {
         foreach ($this->applicationFields() as $sectionName => $fieldNames) {

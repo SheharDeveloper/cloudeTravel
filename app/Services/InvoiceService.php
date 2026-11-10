@@ -76,7 +76,15 @@ class InvoiceService
      *
      * @param  array<string, float>  $methods  mode => amount
      */
-    public function addPayment(string $uid, array $methods, ?string $cardLast4): ServiceBooking
+    /**
+     * Records a payment: cash / bank transfer amounts, any number of cards
+     * (each credit or debit, its last 4 digits and amount), and a discount
+     * given now. The discount lowers what's still owed but isn't money
+     * received (so a refund never gives it back).
+     *
+     * @param  array<int, array{type: string, last4: string, amount: float|string}>  $cards
+     */
+    public function addPayment(string $uid, array $methods, ?string $cardLast4, array $cards = [], float $discount = 0, ?string $discountNote = null): ServiceBooking
     {
         $booking = $this->owned()->where('uid', $uid)->firstOrFail();
         if (in_array($booking->status, ['rejected', 'cancelled'], true)) {
@@ -87,25 +95,46 @@ class InvoiceService
             throw ValidationException::withMessages(['invoice' => 'A refunded invoice cannot be paid.']);
         }
 
+        // Cards: one line each (credit / debit, last 4 digits, amount)
+        $cards = collect($cards)
+            ->filter(fn ($c) => in_array($c['type'] ?? null, ['credit_card', 'debit_card'], true) && (float) ($c['amount'] ?? 0) > 0)
+            ->map(fn ($c) => ['type' => $c['type'], 'last4' => (string) ($c['last4'] ?? ''), 'amount' => round((float) $c['amount'], 2)])
+            ->values();
+        if ($cards->contains(fn ($c) => ! preg_match('/^\d{4}$/', $c['last4']))) {
+            throw ValidationException::withMessages(['cards' => 'Enter the last 4 digits of each card.']);
+        }
+
         $methods = collect($methods)
             ->filter(fn ($amount, $mode) => isset(self::PAYMENT_MODES[$mode]) && (float) $amount > 0)
             ->map(fn ($amount) => round((float) $amount, 2));
-        $amount = round($methods->sum(), 2);
-        $pending = round((float) $booking->total_amount - $this->paidAmount($booking->details ?? []), 2);
-
-        if ($amount <= 0) {
-            throw ValidationException::withMessages(['methods' => 'Tick a payment method and enter its amount.']);
+        // Cards also count under their method (totals per method, as before)
+        if ($cards->isNotEmpty()) {
+            $methods = $methods->except(['credit_card', 'debit_card']);
+            foreach ($cards->groupBy('type') as $type => $group) {
+                $methods[$type] = round($group->sum('amount'), 2);
+            }
         }
-        if ($amount > $pending + 0.005) {
-            throw ValidationException::withMessages(['methods' => 'The payment is more than the pending amount (' . $booking->currency_symbol . number_format(max($pending, 0), 2) . ').']);
+        $amount = round($methods->sum(), 2);
+        $discount = round(max($discount, 0), 2);
+        $details = $booking->details ?? [];
+        $pending = $this->pendingAmount($booking);
+
+        if ($amount <= 0 && $discount <= 0) {
+            throw ValidationException::withMessages(['methods' => 'Tick a payment method and enter its amount, or give a discount.']);
+        }
+        if ($amount + $discount > $pending + 0.005) {
+            throw ValidationException::withMessages(['methods' => 'The payment and discount are more than the pending amount (' . $booking->currency_symbol . number_format(max($pending, 0), 2) . ').']);
         }
         $usesCard = $methods->has('credit_card') || $methods->has('debit_card');
 
-        $details = $booking->details ?? [];
         $details['payments'][] = [
             'methods' => $methods->all(),
+            'cards' => $cards->all(),
             'amount' => $amount,
-            'card_last4' => $usesCard ? $cardLast4 : null,
+            // A single card without card lines (as before): its last 4 digits
+            'card_last4' => $usesCard && $cards->isEmpty() ? $cardLast4 : ($cards->count() === 1 ? $cards[0]['last4'] : null),
+            'discount' => $discount,
+            'discount_note' => $discount > 0 ? (trim((string) $discountNote) ?: null) : null,
             'paid_on' => now()->toDateString(),
             'recorded_at' => now()->toIso8601String(),
         ];
@@ -281,6 +310,20 @@ class InvoiceService
         return round(collect($this->payments($details))->sum('amount'), 2);
     }
 
+    /** Discounts given when paying: they lower what's owed, but aren't money received. */
+    private function discountGiven(array $details): float
+    {
+        return round(collect($this->payments($details))->sum(fn ($p) => (float) ($p['discount'] ?? 0)), 2);
+    }
+
+    /** What's still owed: the total, less what's been paid and discounts given when paying. */
+    private function pendingAmount(ServiceBooking $booking): float
+    {
+        $details = $booking->details ?? [];
+
+        return max(round((float) $booking->total_amount - $this->paidAmount($details) - $this->discountGiven($details), 2), 0);
+    }
+
     /** "Confirm Via Paper-Print": the client confirmed the printed invoice instead of e-signing it. */
     public function confirmViaPaper(string $uid): ServiceBooking
     {
@@ -393,9 +436,11 @@ class InvoiceService
             'discount' => round((float) ($d['discount'] ?? 0), 2),
             'total_amount' => round((float) $b->total_amount, 2),
             'paid_amount' => $paid = $this->paidAmount($d),
-            'pending_amount' => max(round((float) $b->total_amount - $paid, 2), 0),
+            // Discounts given when paying (lower the balance; not money received)
+            'discount_given' => $given = $this->discountGiven($d),
+            'pending_amount' => $this->pendingAmount($b),
             'payment_status' => ! empty($d['refund']) ? 'refunded'
-                : ($paid <= 0 ? 'unpaid' : ($paid + 0.005 >= (float) $b->total_amount ? 'paid' : 'partial')),
+                : ($paid + $given <= 0 ? 'unpaid' : ($paid + $given + 0.005 >= (float) $b->total_amount ? 'paid' : 'partial')),
             // Refund: what was given back, and the charges kept
             'refund' => ! empty($d['refund']) ? $d['refund'] + [
                 'mode_label' => self::PAYMENT_MODES[$d['refund']['mode'] ?? 'bank_transfer'] ?? 'Bank Transfer',
@@ -406,7 +451,7 @@ class InvoiceService
             ] : null,
             'refunded' => ! empty($d['refund']),
             'card_paid_amount' => round(collect($this->payments($d))->sum(fn ($p) => ($p['methods']['credit_card'] ?? 0) + ($p['methods']['debit_card'] ?? 0)), 2),
-            'paid' => $paid > 0 && $paid + 0.005 >= (float) $b->total_amount,
+            'paid' => $paid + $given > 0 && $paid + $given + 0.005 >= (float) $b->total_amount,
             'payment' => ($last = collect($this->payments($d))->last()) ? [
                 'mode' => collect(array_keys($last['methods'] ?? []))->map(fn ($m) => self::PAYMENT_MODES[$m] ?? ucfirst(str_replace('_', ' ', $m)))->implode(' + '),
                 'paid_on' => $last['paid_on'],

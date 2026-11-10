@@ -33,6 +33,41 @@ class ApplicationFormService
         'insurance_validity',
     ];
 
+    /**
+     * The same answer under another field's slug (e.g. the Indian govt. form's
+     * "passport_no" is the standard "passport_number"), so prefill and earlier
+     * answers carry over between them, in both directions.
+     */
+    private const SLUG_ALIASES = [
+        'givenName' => 'first_name', 'surname' => 'last_name', 'dob' => 'date_of_birth',
+        'birth_place' => 'place_of_birth', 'country_birth' => 'countryregion_of_birth',
+        'nationality' => 'country_of_citizenship', 'nationality_by' => 'did_you_acquire_nationality_by_birth_or_by_naturalization',
+        'prev_nationality' => 'prev_nationalityregion', 'identity_marks' => 'visible_identification_marks',
+        'education' => 'educational_qualification',
+        'passport_no' => 'passport_number', 'passport_issue_place' => 'place_of_issue',
+        'passport_issue_date' => 'date_of_issue', 'passport_expiry_date' => 'date_of_expiry',
+        'pres_add1' => 'current_residential_address', 'pres_add2' => 'city', 'pres_add3' => 'state',
+        'pincode' => 'postal_code', 'pres_country' => 'country_of_residence',
+        'pres_phone' => 'phone_number_mobile', 'mobile' => 'phone_number_mobile',
+        'fthrname' => 'fathers_full_name', 'mother_name' => 'mothers_full_name', 'spouse_name' => 'spouses_full_name',
+        'spouse_nationality' => 'spouses_nationality', 'spouse_previous_nationality' => 'spouses_previous_nationality',
+        'spouse_place_of_birth' => 'spouses_place_of_birth', 'spouse_country_of_birth' => 'spouses_country_of_birth',
+        'empname' => 'employer_name', 'empaddress' => 'employer_address', 'empphone' => 'employer_phone_number',
+        'empdesignation' => 'designation', 'previous_occupation' => 'past_occupaton',
+    ];
+
+    /** A field's slug and every slug that holds the same answer. */
+    private function sameAnswerSlugs(string $slug): array
+    {
+        $canonical = self::SLUG_ALIASES[$slug] ?? $slug;
+
+        return array_values(array_unique([
+            $slug,
+            $canonical,
+            ...array_keys(array_filter(self::SLUG_ALIASES, fn ($c) => $c === $canonical)),
+        ]));
+    }
+
     public function __construct(protected VisaFieldConfigService $fieldConfig, protected ApplicationDocumentService $documents)
     {
     }
@@ -48,6 +83,17 @@ class ApplicationFormService
         $answers = $form
             ? $form->answers->whereNotNull('visa_field_id')->mapWithKeys(fn ($a) => [$a->visa_field_id => (string) $a->value])->all()
             : $this->prefill($application, $sections);
+
+        // A draft also gets what's known for the fields it hasn't answered yet
+        // (e.g. fields added to the visa after it was started). Answers already
+        // given are never replaced, and a submitted form is left as it was.
+        if ($form && $form->status !== ApplicationForm::STATUS_SUBMITTED) {
+            foreach ($this->prefill($application, $sections) as $fieldId => $value) {
+                if (($answers[$fieldId] ?? '') === '') {
+                    $answers[$fieldId] = $value;
+                }
+            }
+        }
 
         // Country fields (and country fields in a Yes / No follow-up) pick from Country Management
         $hasCountry = collect($sections)->flatMap(fn ($s) => $s['fields'])->contains(fn ($f) => $f['input'] === 'country'
@@ -285,6 +331,39 @@ class ApplicationFormService
     private function cleanCountry(string $value): ?string
     {
         return Country::where('countryName', $value)->value('countryName');
+    }
+
+    /** Nationality words that name a country ("Indian" → India), for prefilling a country field. */
+    private const NATIONALITY_COUNTRIES = [
+        'INDIAN' => 'India', 'BRITISH' => 'United Kingdom', 'UK' => 'United Kingdom', 'ENGLISH' => 'United Kingdom',
+        'AMERICAN' => 'United States', 'USA' => 'United States', 'US' => 'United States', 'CANADIAN' => 'Canada',
+        'AUSTRALIAN' => 'Australia', 'NEPALI' => 'Nepal', 'NEPALESE' => 'Nepal', 'PAKISTANI' => 'Pakistan',
+        'BANGLADESHI' => 'Bangladesh', 'SRI LANKAN' => 'Sri Lanka', 'CHINESE' => 'China', 'JAPANESE' => 'Japan',
+        'GERMAN' => 'Germany', 'FRENCH' => 'France', 'IRISH' => 'Ireland', 'EMIRATI' => 'United Arab Emirates',
+        'UAE' => 'United Arab Emirates', 'SINGAPOREAN' => 'Singapore', 'MALAYSIAN' => 'Malaysia', 'THAI' => 'Thailand',
+    ];
+
+    /**
+     * A prefilled value only if the field accepts it as it is: a country field
+     * gets a real country (by name, code or nationality word), a dropdown /
+     * radio one of its options. Anything else stays empty, so it's never shown
+     * as filled and then refused on submit.
+     */
+    private function acceptablePrefill(array $field, string $value): ?string
+    {
+        $value = trim($value);
+        if ($value === '') {
+            return null;
+        }
+
+        return match ($field['input']) {
+            'country' => $this->cleanCountry($value)
+                ?? Country::where('countryCode', strtoupper($value))->value('countryName')
+                ?? (($name = self::NATIONALITY_COUNTRIES[strtoupper($value)] ?? null) ? $this->cleanCountry($name) : null),
+            'select', 'radio' => collect($field['options'] ?? [])->first(fn ($o) => mb_strtolower($o) === mb_strtolower($value)),
+            'declaration' => null,
+            default => $value,
+        };
     }
 
     /**
@@ -571,6 +650,9 @@ class ApplicationFormService
 
         $known = [
             'full_name' => trim("{$application->first_name} {$application->last_name}"),
+            // Forms that ask for them separately (e.g. the Indian govt. form's Given Name / Surname)
+            'first_name' => $application->first_name,
+            'last_name' => $application->last_name,
             'email_address' => $application->email,
             'phone_number_mobile' => $application->phone,
             'passport_number' => $application->passport_number,
@@ -622,10 +704,21 @@ class ApplicationFormService
         $answers = [];
         foreach ($sections as $section) {
             foreach ($section['fields'] as $field) {
-                if (! empty($known[$field['slug']])) {
-                    $answers[$field['id']] = (string) $known[$field['slug']];
+                // The field's own slug, or a slug that holds the same answer (SLUG_ALIASES)
+                $slugs = $this->sameAnswerSlugs($field['slug']);
+                // Only a value this field accepts (a real country, one of its options…)
+                $knownValue = collect($slugs)
+                    ->map(fn ($s) => empty($known[$s]) ? null : $this->acceptablePrefill($field, (string) $known[$s]))
+                    ->first(fn ($v) => $v !== null);
+                if ($knownValue !== null) {
+                    $answers[$field['id']] = $knownValue;
                 } elseif (! in_array($field['input'], ['declaration', 'heading'], true) && ! in_array($field['slug'], self::TRIP_FIELDS, true)) {
-                    $value = $earlier['by_id'][$field['id']] ?? $earlier['by_slug'][$field['slug']] ?? null;
+                    $value = $earlier['by_id'][$field['id']]
+                        ?? collect($slugs)->map(fn ($s) => $earlier['by_slug'][$s] ?? null)->first(fn ($v) => $v !== null);
+                    // The same field: its own answer as given; a similar field: only if it accepts it
+                    if ($value !== null && ! isset($earlier['by_id'][$field['id']])) {
+                        $value = $this->acceptablePrefill($field, (string) $value);
+                    }
                     if ($value !== null) {
                         $answers[$field['id']] = $value;
                     }

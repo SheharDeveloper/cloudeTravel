@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "CloudTravel – Indian Visa Filler",
+  "version": "0.1.0",
+  "description": "Fills the Indian visa online form from CloudTravel data, then checks every field. Never saves or submits.",
+  "permissions": ["storage", "activeTab", "scripting"],
+  "host_permissions": ["https://indianvisaonline.gov.in/*"],
+  "optional_host_permissions": ["http://*/*", "https://*/*"],
+  "action": {
+    "default_title": "Indian Visa Filler",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://indianvisaonline.gov.in/visa/*"],
+      "js": [
+        "src/normalize.js",
+        "src/pages/basic-details.js",
+        "src/pages/family-details.js",
+        "src/filler.js",
+        "src/panel.js",
+        "src/content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

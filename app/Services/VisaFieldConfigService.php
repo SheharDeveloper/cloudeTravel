@@ -2,8 +2,10 @@
 
 namespace App\Services;
 
+use App\Models\ApplicationFormAnswer;
 use App\Models\Visa;
 use App\Models\VisaField;
+use App\Models\VisaFieldAssignment;
 use App\Models\VisaSection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -23,16 +25,16 @@ class VisaFieldConfigService
 
         $sections = VisaSection::where('status', true)->orderBy('id')->get();
         $fields = VisaField::where('status', true)->orderBy('id')->get();
-
+        $usage = $this->usage();
 
         // Each field under the section it's shown in for this visa
         $bySection = $fields->groupBy(fn (VisaField $field) => $fieldAssignments->get($field->id)?->visa_section_id ?? $field->visa_section_id);
 
         return $sections
-            ->map(function (VisaSection $section) use ($sectionAssignments, $fieldAssignments, $bySection) {
+            ->map(function (VisaSection $section) use ($sectionAssignments, $fieldAssignments, $bySection, $usage) {
                 $assignment = $sectionAssignments->get($section->id);
 
-                $sectionFields = collect($bySection->get($section->id, []))->map(function (VisaField $field) use ($fieldAssignments) {
+                $sectionFields = collect($bySection->get($section->id, []))->map(function (VisaField $field) use ($fieldAssignments, $usage) {
                     $fieldAssignment = $fieldAssignments->get($field->id);
 
                     return [
@@ -44,6 +46,9 @@ class VisaFieldConfigService
                         'declaration' => $this->declarationOf($field),
                         // The section the field belongs to, before any move for this visa
                         'home_section_id' => $field->visa_section_id,
+                        // Created by hand: can be deleted; used_by = visas that have it on
+                        'is_custom' => (bool) $field->is_custom,
+                        'used_by' => (int) ($usage[$field->id] ?? 0),
                         'enabled' => (bool) $fieldAssignment?->is_enabled,
                         'required' => (bool) $fieldAssignment?->is_required,
                         'sort_order' => $fieldAssignment?->sort_order,
@@ -124,7 +129,41 @@ class VisaFieldConfigService
             'field_type' => $data['field_type'],
             'options' => $this->cleanOptions($data['field_type'], $data['options'] ?? [], $data['follow_up'] ?? null, $data['declaration_text'] ?? null),
             'status' => true,
+            'is_custom' => true,
         ]);
+    }
+
+    /**
+     * Deletes a field created by hand, from every visa. If an application
+     * already answered it, it's only hidden (kept, so those answers still show).
+     *
+     * @return bool true = removed completely, false = hidden (has answers)
+     */
+    public function deleteField(VisaField $field): bool
+    {
+        abort_unless($field->is_custom, 403, 'Only fields created by hand can be deleted.');
+
+        return DB::transaction(function () use ($field) {
+            VisaFieldAssignment::where('visa_field_id', $field->id)->delete();
+            if (ApplicationFormAnswer::where('visa_field_id', $field->id)->exists()) {
+                $field->update(['status' => false]);
+
+                return false;
+            }
+            $field->delete();
+
+            return true;
+        });
+    }
+
+    /** How many visas use each field (for the delete warning). */
+    public function usage(): array
+    {
+        return VisaFieldAssignment::where('is_enabled', true)
+            ->selectRaw('visa_field_id, count(distinct visa_id) as n')
+            ->groupBy('visa_field_id')
+            ->pluck('n', 'visa_field_id')
+            ->all();
     }
 
     /** Rename a field or change its type / options (seen by every visa that uses it). */

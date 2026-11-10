@@ -182,6 +182,19 @@ class VisaController extends Controller
         return response()->json(['field' => $this->fieldPayload($field)]);
     }
 
+    /** Assign Field → delete a field created by hand (from every visa) (JSON). */
+    public function destroyField(Request $request, Visa $visa, VisaField $field)
+    {
+        abort_unless((bool) $request->user('web')?->hasRole('superadmin'), 403);
+        $removed = $this->fieldConfigService->deleteField($field);
+
+        return response()->json([
+            'deleted' => true,
+            // false: applications already answered it, so it's hidden (kept for those answers)
+            'removed_completely' => $removed,
+        ]);
+    }
+
     private function validateFieldDefinition(Request $request, bool $withSection): array
     {
         // Yes / No: the follow-up section the chosen answer opens — and, for a
@@ -235,6 +248,8 @@ class VisaController extends Controller
             'follow_up' => $this->fieldConfigService->followUpOf($field),
             'declaration' => $this->fieldConfigService->declarationOf($field),
             'home_section_id' => $field->visa_section_id,
+            'is_custom' => (bool) $field->is_custom,
+            'used_by' => (int) ($this->fieldConfigService->usage()[$field->id] ?? 0),
             'enabled' => $enabled,
             'required' => false,
         ];

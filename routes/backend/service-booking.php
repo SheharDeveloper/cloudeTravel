@@ -23,6 +23,10 @@ Route::get('service-bookings/{uid}/invoice', [ServiceBookingController::class, '
 Route::get('agency-applications', [ServiceBookingController::class, 'agencyApplications'])->name('admin.agency-applications.index');
 Route::get('visa-applications/{uid}', [ServiceBookingController::class, 'showApplication'])->name('admin.visa-applications.show');
 Route::put('visa-applications/{uid}/status', [ServiceBookingController::class, 'updateApplicationStatus'])->name('admin.visa-applications.status');
+// Final Document: uploaded by the superadmin at the "Final Document" status; viewed by the agency too
+Route::post('visa-applications/{uid}/final-documents', [ServiceBookingController::class, 'uploadFinalDocuments'])->name('admin.visa-applications.final.upload');
+Route::delete('visa-applications/{uid}/final-documents/{document}', [ServiceBookingController::class, 'deleteFinalDocument'])->whereNumber('document')->name('admin.visa-applications.final.delete');
+Route::get('visa-applications/{uid}/final-documents/{document}/file', [ServiceBookingController::class, 'finalDocumentFile'])->whereNumber('document')->name('admin.visa-applications.final.file');
 Route::post('visa-applications/{uid}/send-to-admin', [ServiceBookingController::class, 'sendToAdmin'])->name('admin.visa-applications.send');
 Route::put('visa-applications/{uid}/form', [ServiceBookingController::class, 'saveApplicationForm'])->name('admin.visa-applications.form');
 Route::post('visa-applications/{uid}/form/files', [ServiceBookingController::class, 'uploadFormFile'])->name('admin.visa-applications.form.upload');

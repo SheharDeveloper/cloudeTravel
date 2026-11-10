@@ -65,6 +65,7 @@ export const statusBadge = (status: string) =>
         in_process: 'bg-primary',
         update_done: 'bg-secondary',
         approved: 'bg-success',
+        final_document: 'bg-success',
         rejected: 'bg-danger',
     } as Record<string, string>)[status] ?? 'bg-secondary';
 

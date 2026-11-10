@@ -1,0 +1,14 @@
+{
+  "name": "cloudtravel-form-filler",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Fills visa website forms from CloudTravel data with Playwright, then checks every field. Never saves or submits.",
+  "type": "module",
+  "scripts": {
+    "start": "node src/runner.js",
+    "validate": "node src/validate-maps.js"
+  },
+  "dependencies": {
+    "playwright-core": "1.49.1"
+  }
+}

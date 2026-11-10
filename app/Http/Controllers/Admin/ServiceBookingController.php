@@ -159,7 +159,52 @@ class ServiceBookingController extends Controller
             'isSuperadmin' => $this->applicationService->isSuperadmin(),
             // Processing: the statuses the superadmin can choose from
             'statuses' => VisaApplicationService::STATUSES,
+            // Final Document: what the superadmin uploaded at the "Final Document" status
+            'finalDocuments' => app(\App\Services\ApplicationFinalDocumentService::class)->forApplication($application),
         ]);
+    }
+
+    /** Final Document: the superadmin uploads the final documents, once the application is at "Final Document". */
+    public function uploadFinalDocuments(Request $request, string $uid)
+    {
+        abort_unless($this->applicationService->isSuperadmin(), 403);
+        $application = $this->applicationService->findViewable($uid);
+        if ($application->status !== 'final_document') {
+            return back()->withErrors(['file' => 'Set the application to "Final Document" in Processing first.']);
+        }
+
+        $validated = $request->validate([
+            'document_name' => 'required|string|max:150',
+            'file' => 'required|file|max:20480|mimes:pdf,jpg,jpeg,png,webp,doc,docx',
+        ], [
+            'document_name.required' => 'Enter the document name.',
+            'file.required' => 'Choose the file to upload.',
+            'file.max' => 'The file may be up to 20 MB.',
+            'file.mimes' => 'Upload a PDF, image (JPG, PNG, WEBP) or Word file.',
+        ]);
+
+        $actor = \Illuminate\Support\Facades\Auth::guard('web')->user();
+        app(\App\Services\ApplicationFinalDocumentService::class)->upload($application, $validated['document_name'], $request->file('file'), $actor);
+
+        return back()->with('success', 'Final document uploaded.');
+    }
+
+    /** Final Document: the superadmin removes one (and its copy in the client's Documents). */
+    public function deleteFinalDocument(string $uid, int $document)
+    {
+        abort_unless($this->applicationService->isSuperadmin(), 403);
+        app(\App\Services\ApplicationFinalDocumentService::class)->delete($this->applicationService->findViewable($uid), $document);
+
+        return back()->with('success', 'Final document removed.');
+    }
+
+    /** Opens / downloads a final document (the superadmin and the agency). */
+    public function finalDocumentFile(string $uid, int $document)
+    {
+        $service = app(\App\Services\ApplicationFinalDocumentService::class);
+        $file = $service->find($this->applicationService->findViewable($uid), $document);
+
+        return \Illuminate\Support\Facades\Storage::disk($service->disk())->response($file->file_path, $file->file_name);
     }
 
     /** "Fill Application" file field: stores the file privately and returns the field's answer (JSON). */

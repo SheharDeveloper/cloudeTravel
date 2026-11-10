@@ -95,7 +95,18 @@ class ClientPortalController extends Controller
         return Inertia::render('Client/ApplicationShow', $this->layout($request) + $applications->details($application) + [
             'form' => $forms->formFor($application),
             'documents' => $documents->forApplication($application),
+            // Final Document: what the superadmin uploaded (view / download)
+            'finalDocuments' => app(\App\Services\ApplicationFinalDocumentService::class)->forApplication($application),
         ]);
+    }
+
+    /** Opens / downloads one of the application's final documents. */
+    public function applicationFinalDocumentFile(Request $request, string $uid, int $document, VisaApplicationService $applications)
+    {
+        $service = app(\App\Services\ApplicationFinalDocumentService::class);
+        $file = $service->find($applications->findForClient($this->portal->currentClient($request), $uid), $document);
+
+        return Storage::disk($service->disk())->response($file->file_path, $file->file_name);
     }
 
     /** "Fill Application": save as a draft, or submit (required fields checked). */

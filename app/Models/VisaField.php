@@ -6,9 +6,10 @@ use Illuminate\Database\Eloquent\Model;
 
 class VisaField extends Model
 {
-    protected $fillable = ['visa_section_id', 'field_name', 'slug', 'field_type', 'options', 'status'];
+    protected $fillable = ['visa_section_id', 'field_name', 'slug', 'field_type', 'options', 'status', 'is_custom'];
 
-    protected $casts = ['status' => 'boolean', 'options' => 'array'];
+    // is_custom: created by hand (Assign Field → Add Field), so it can be deleted
+    protected $casts = ['status' => 'boolean', 'options' => 'array', 'is_custom' => 'boolean'];
 
     /** The types a field can have (Assign Field → Add / Edit field). */
     public const TYPES = [

@@ -140,6 +140,8 @@ class VisaApplicationService
         'in_process' => 'In Process',
         'update_done' => 'Update Done',
         'approved' => 'Approved',
+        // The superadmin uploads the final documents (e.g. the issued visa)
+        'final_document' => 'Final Document',
         'rejected' => 'Rejected',
     ];
 

@@ -33,6 +33,7 @@ Route::middleware(EnsureClientOnOwnDomain::class)->prefix('client')->group(funct
     Route::get('applications/{uid}/form/file', [ClientPortalController::class, 'applicationFormFile'])->name('client.applications.form.file');
     Route::post('applications/{uid}/documents/{document}/upload', [ClientPortalController::class, 'uploadApplicationDocument'])->whereNumber('document')->name('client.applications.documents.upload');
     Route::get('applications/{uid}/documents/{document}/file', [ClientPortalController::class, 'applicationDocumentFile'])->whereNumber('document')->name('client.applications.documents.file');
+    Route::get('applications/{uid}/final-documents/{document}/file', [ClientPortalController::class, 'applicationFinalDocumentFile'])->whereNumber('document')->name('client.applications.final.file');
     Route::get('invoices', [ClientPortalController::class, 'invoices'])->name('client.invoices');
     // My Documents: the documents the agency received from the client, and returned
     Route::get('documents', [ClientPortalController::class, 'documents'])->name('client.documents');

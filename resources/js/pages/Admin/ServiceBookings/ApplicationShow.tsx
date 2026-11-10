@@ -6,6 +6,7 @@ import ApplicationFormTab, { type ApplicationFormData } from '@/components/visa/
 import ApplicationDocumentsTab, { type ApplicationDocumentItem } from '@/components/visa/ApplicationDocumentsTab';
 import SendEmailTab from '@/components/visa/SendEmailTab';
 import ProcessingTab from '@/components/visa/ProcessingTab';
+import FinalDocumentsTab, { type FinalDocumentItem } from '@/components/visa/FinalDocumentsTab';
 import { statusBadge, statusLabel } from './Index';
 
 interface Props {
@@ -55,6 +56,8 @@ interface Props {
     // Visa Updation Log Data, newest first
     // Upload Document: requested by the superadmin, uploaded by the agency
     documents: ApplicationDocumentItem[];
+    // Final Document: uploaded by the superadmin at the "Final Document" status
+    finalDocuments?: FinalDocumentItem[];
     canRequestDocuments?: boolean;
     // The superadmin also gets the "Form" and "Processing" tabs
     isSuperadmin?: boolean;
@@ -82,6 +85,8 @@ const TABS = [
     { id: 'upload', label: 'Upload Document', icon: 'fas fa-file-upload' },
     { id: 'email', label: 'Send Email', icon: 'fas fa-envelope', notForClient: true },
     { id: 'conversation', label: 'Conversation', icon: 'fas fa-comments' },
+    // At the "Final Document" status (or once one is uploaded)
+    { id: 'final', label: 'Final Document', icon: 'fas fa-award', finalOnly: true },
     { id: 'log', label: 'Visa Updation Log Data', icon: 'fas fa-history', notForClient: true },
     // Superadmin only
     { id: 'form', label: 'Form', icon: 'fas fa-file-alt', superadminOnly: true },
@@ -200,7 +205,10 @@ export function ApplicationView({ portal }: { portal: ApplicationPortal }) {
     const baseUrl = isClient ? '/client/applications' : '/admin/visa-applications';
     const [activeTab, setActiveTab] = useState('overview');
     // "Form" and "Processing" are for the superadmin only; the client sees no Send Email or log
-    const visibleTabs = TABS.filter((tab) => (!tab.superadminOnly || isSuperadmin) && !(isClient && tab.notForClient));
+    const finalDocuments = props.finalDocuments ?? [];
+    const isFinalStatus = application.status === 'final_document';
+    const visibleTabs = TABS.filter((tab) => (!tab.superadminOnly || isSuperadmin) && !(isClient && tab.notForClient)
+        && (!tab.finalOnly || isFinalStatus || finalDocuments.length > 0));
 
     // "Application form saved / submitted" after saving (the client portal shows its own message)
     useEffect(() => {
@@ -296,6 +304,25 @@ export function ApplicationView({ portal }: { portal: ApplicationPortal }) {
                             </div>
                             <small className="text-muted d-block">Submitted on</small>
                             <strong>{formatDate(booking.created_at, true)}</strong>
+                            {/* The booking page belongs to the agency; the superadmin sees the agency instead; the client gets the invoice */}
+                            <div className="mt-2">
+                                {isClient ? (
+                                    <a href={`/client/invoices/${booking.uid}`} target="_blank" rel="noreferrer" className="btn btn-primary btn-sm">
+                                        <i className="fa fa-file-invoice me-2"></i>Invoice {booking.invoice_number}
+                                    </a>
+                                ) : access.admin_view ? (
+                                    <span className="badge bg-primary bg-opacity-10 text-primary">
+                                        <i className="fa fa-building me-1"></i>{sent?.agency ?? 'Agency'}
+                                    </span>
+                                ) : (
+                                    <button
+                                        onClick={() => router.visit(`/admin/service-bookings/${booking.uid}`)}
+                                        className="btn btn-primary btn-sm"
+                                    >
+                                        <i className="fa fa-file-invoice me-2"></i>Booking {booking.invoice_number}
+                                    </button>
+                                )}
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -315,23 +342,6 @@ export function ApplicationView({ portal }: { portal: ApplicationPortal }) {
                             </li>
                         ))}
                     </ul>
-                    {/* The booking page belongs to the agency; the superadmin sees the agency instead; the client gets the invoice */}
-                    {isClient ? (
-                        <a href={`/client/invoices/${booking.uid}`} target="_blank" rel="noreferrer" className="btn btn-primary btn-sm me-3">
-                            <i className="fa fa-file-invoice me-2"></i>Invoice {booking.invoice_number}
-                        </a>
-                    ) : access.admin_view ? (
-                        <span className="badge bg-primary bg-opacity-10 text-primary me-3">
-                            <i className="fa fa-building me-1"></i>{sent?.agency ?? 'Agency'}
-                        </span>
-                    ) : (
-                        <button
-                            onClick={() => router.visit(`/admin/service-bookings/${booking.uid}`)}
-                            className="btn btn-primary btn-sm me-3"
-                        >
-                            <i className="fa fa-file-invoice me-2"></i>Booking {booking.invoice_number}
-                        </button>
-                    )}
                 </div>
             </div>
 
@@ -468,6 +478,14 @@ export function ApplicationView({ portal }: { portal: ApplicationPortal }) {
                         applicationUid={application.uid}
                         documents={documents}
                         canRequest={canRequestDocuments}
+                        baseUrl={baseUrl}
+                    />
+                ) : activeTab === 'final' ? (
+                    <FinalDocumentsTab
+                        applicationUid={application.uid}
+                        documents={finalDocuments}
+                        canUpload={isSuperadmin}
+                        isFinalStatus={isFinalStatus}
                         baseUrl={baseUrl}
                     />
                 ) : activeTab === 'processing' && isSuperadmin ? (
