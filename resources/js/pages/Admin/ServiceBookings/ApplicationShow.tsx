@@ -212,7 +212,8 @@ export function ApplicationView({ portal }: { portal: ApplicationPortal }) {
     const [activeTab, setActiveTab] = useState('overview');
     // "Form" and "Processing" are for the superadmin only; the client sees no Send Email or log
     const finalDocuments = props.finalDocuments ?? [];
-    const isFinalStatus = application.status === 'final_document';
+    // Final Document: open once the application is approved (or at "Final Document")
+    const isFinalStatus = application.status === 'approved' || application.status === 'final_document';
     const pdfForms = isClient ? null : (props.pdfForms ?? null);
     const visibleTabs = TABS.filter((tab) => (!tab.superadminOnly || isSuperadmin) && !(isClient && tab.notForClient)
         && (!tab.finalOnly || isFinalStatus || finalDocuments.length > 0)
@@ -495,6 +496,8 @@ export function ApplicationView({ portal }: { portal: ApplicationPortal }) {
                         canUpload={isSuperadmin}
                         isFinalStatus={isFinalStatus}
                         baseUrl={baseUrl}
+                        // Share a filled form (the visa's assigned PDF forms)
+                        forms={pdfForms ?? []}
                     />
                 ) : activeTab === 'form' && pdfForms !== null ? (
                     /* The PDF forms assigned to this visa */

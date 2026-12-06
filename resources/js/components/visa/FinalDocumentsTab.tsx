@@ -1,6 +1,18 @@
 import { useRef, useState } from 'react';
 import { router, usePage } from '@inertiajs/react';
 import ConfirmDialog from '@/components/ConfirmDialog';
+import toast from 'react-hot-toast';
+import { buildFilledForm } from '@/lib/filledForm';
+import type { PdfFormField } from '@/lib/pdfFormFill';
+
+/** An assigned PDF form that can be shared filled (set up in Forms). */
+export interface ShareableForm {
+    uid: string;
+    name: string;
+    file_name: string;
+    configured: boolean;
+    fields: PdfFormField[];
+}
 
 export interface FinalDocumentItem {
     id: number;
@@ -25,8 +37,10 @@ const sizeLabel = (bytes: number | null) => (bytes == null ? '' : bytes >= 10485
  * application's final documents (e.g. the issued visa); the agency and the
  * client view and download them.
  */
-export default function FinalDocumentsTab({ applicationUid, documents, canUpload, isFinalStatus, baseUrl }: {
+export default function FinalDocumentsTab({ applicationUid, documents, canUpload, isFinalStatus, baseUrl, forms = [] }: {
     applicationUid: string;
+    // The visa's PDF forms: one can be shared filled for this client (Share a filled form)
+    forms?: ShareableForm[];
     documents: FinalDocumentItem[];
     canUpload: boolean;
     // The application is at "Final Document" (uploading is open)
@@ -41,6 +55,38 @@ export default function FinalDocumentsTab({ applicationUid, documents, canUpload
     const [removing, setRemoving] = useState<FinalDocumentItem | null>(null);
     const [busyRemove, setBusyRemove] = useState(false);
     const fileUrl = (doc: FinalDocumentItem) => `${baseUrl}/${applicationUid}/final-documents/${doc.id}/file`;
+
+    // ---------- Share a filled form ----------
+    const shareable = forms.filter((f) => f.configured);
+    const [shareUid, setShareUid] = useState('');
+    const [shareName, setShareName] = useState('');
+    const [sharing, setSharing] = useState(false);
+    const shareForm = shareable.find((f) => f.uid === shareUid) ?? null;
+
+    // The form filled for this client (as the Form tab's Download makes it), saved as a final document
+    const share = async () => {
+        if (!shareForm) return;
+        setSharing(true);
+        try {
+            const result = await buildFilledForm(applicationUid, shareForm);
+            const name = shareName.trim() || shareForm.name;
+            const fileName = `${name.replace(/[^\w -]+/g, '').trim().replace(/\s+/g, '_') || 'Form'}.pdf`;
+            const file = new File([result.bytes as BlobPart], fileName, { type: 'application/pdf' });
+            router.post(`${baseUrl}/${applicationUid}/final-documents`, { document_name: name, file }, {
+                forceFormData: true,
+                preserveScroll: true,
+                onSuccess: () => {
+                    setShareUid('');
+                    setShareName('');
+                    if (result.missing.length) toast(`Shared. Left blank (no value yet): ${result.missing.slice(0, 5).join(', ')}`, { icon: '⚠️', duration: 7000 });
+                },
+                onFinish: () => setSharing(false),
+            });
+        } catch (e) {
+            toast.error(e instanceof Error ? e.message : 'The form could not be filled.');
+            setSharing(false);
+        }
+    };
 
     const upload = () => {
         if (!picked || !docName.trim()) return;
@@ -128,10 +174,40 @@ export default function FinalDocumentsTab({ applicationUid, documents, canUpload
                                 </div>
                             </div>
                             <small className="text-muted d-block mt-2">PDF, image or Word, up to 20 MB. A copy also goes in the client's Documents.</small>
+
+                            {/* Or: one of the visa's forms, filled with this client's details */}
+                            {shareable.length > 0 && (
+                                <div className="border-top mt-3 pt-3">
+                                    <h6 className="fw-semibold mb-3"><i className="fa fa-file-signature me-2 text-primary"></i>Share a filled form</h6>
+                                    <div className="row g-3 align-items-end">
+                                        <div className="col-md-4">
+                                            <label className="form-label" htmlFor="share-form">Form</label>
+                                            <select id="share-form" className="form-select" value={shareUid}
+                                                onChange={(e) => { setShareUid(e.target.value); setShareName(shareable.find((f) => f.uid === e.target.value)?.name ?? ''); }}>
+                                                <option value="">Choose a form…</option>
+                                                {shareable.map((f) => <option key={f.uid} value={f.uid}>{f.name}</option>)}
+                                            </select>
+                                        </div>
+                                        <div className="col-md-5">
+                                            <label className="form-label" htmlFor="share-name">Document Name</label>
+                                            <input id="share-name" type="text" maxLength={150} className="form-control" placeholder="The form's name"
+                                                value={shareName} onChange={(e) => setShareName(e.target.value)} disabled={!shareForm} />
+                                        </div>
+                                        <div className="col-md-3">
+                                            <button type="button" className="btn btn-primary w-100" onClick={share} disabled={!shareForm || sharing}>
+                                                <i className={`fa ${sharing ? 'fa-spinner fa-spin' : 'fa-share-square'} me-1`}></i>{sharing ? 'Sharing…' : 'Share'}
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <small className="text-muted d-block mt-2">
+                                        Filled with this client's details and the changes saved in the Form tab (Edit), like its Download. It becomes a final document, with a copy in the client's Documents.
+                                    </small>
+                                </div>
+                            )}
                         </div>
                     ) : (
                         <div className="alert alert-info py-2">
-                            <i className="fa fa-info-circle me-1"></i>Set the application to <strong>Final Document</strong> in <strong>Processing</strong> to upload the final documents.
+                            <i className="fa fa-info-circle me-1"></i>Set the application to <strong>Approved</strong> (or <strong>Final Document</strong>) in <strong>Processing</strong> to upload the final documents.
                         </div>
                     )
                 )}

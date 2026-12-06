@@ -187,6 +187,21 @@ class ServiceBookingController extends Controller
         ]);
     }
 
+    /** What was typed / added on this application's copy of a PDF form (the latest, JSON). */
+    public function pdfFormEdits(string $uid, string $form)
+    {
+        abort_unless(app(\App\Services\PdfFormService::class)->can('view'), 403);
+        $application = $this->applicationService->findViewable($uid);
+        $pdfForm = \App\Models\PdfForm::where('uid', $form)->firstOrFail();
+        $stored = \App\Models\PdfFormApplicationValue::where(['booking_application_id' => $application->id, 'pdf_form_id' => $pdfForm->id])->value('values') ?? [];
+        $stored = is_array($stored) ? $stored : (json_decode((string) $stored, true) ?: []);
+
+        return response()->json([
+            'edits' => (object) collect($stored)->except('_custom')->all(),
+            'custom' => array_values($stored['_custom'] ?? []),
+        ]);
+    }
+
     /**
      * Form tab → Edit → Save: what was typed on this application's copy of a
      * PDF form (box id => text). Only this application's PDF changes; its
@@ -223,8 +238,9 @@ class ServiceBookingController extends Controller
     {
         abort_unless($this->applicationService->isSuperadmin(), 403);
         $application = $this->applicationService->findViewable($uid);
-        if ($application->status !== 'final_document') {
-            return back()->withErrors(['file' => 'Set the application to "Final Document" in Processing first.']);
+        // Open once the application is approved (or at "Final Document")
+        if (! in_array($application->status, ['approved', 'final_document'], true)) {
+            return back()->withErrors(['file' => 'Set the application to "Approved" (or "Final Document") in Processing first.']);
         }
 
         $validated = $request->validate([

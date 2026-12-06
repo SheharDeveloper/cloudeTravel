@@ -27,6 +27,7 @@ Route::put('visa-applications/{uid}/status', [ServiceBookingController::class, '
 Route::get('visa-applications/{uid}/form-values', [ServiceBookingController::class, 'formValues'])->name('admin.visa-applications.form-values');
 // Form tab → Edit: what was typed on this application's copy of a PDF form (its answers don't change)
 Route::put('visa-applications/{uid}/pdf-forms/{form}/edits', [ServiceBookingController::class, 'savePdfFormEdits'])->name('admin.visa-applications.pdf-form.edits');
+Route::get('visa-applications/{uid}/pdf-forms/{form}/edits', [ServiceBookingController::class, 'pdfFormEdits'])->name('admin.visa-applications.pdf-form.edits.show');
 // Final Document: uploaded by the superadmin at the "Final Document" status; viewed by the agency too
 Route::post('visa-applications/{uid}/final-documents', [ServiceBookingController::class, 'uploadFinalDocuments'])->name('admin.visa-applications.final.upload');
 Route::delete('visa-applications/{uid}/final-documents/{document}', [ServiceBookingController::class, 'deleteFinalDocument'])->whereNumber('document')->name('admin.visa-applications.final.delete');
