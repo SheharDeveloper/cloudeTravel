@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
 import axios from 'axios';
 import ConfirmDialog from '@/components/ConfirmDialog';
+import toast from 'react-hot-toast';
 
 export interface ConfigField {
     id: number;
@@ -108,7 +109,10 @@ export default function VisaFieldConfig({ visaUid, visaName, countryLabel, initi
     const [sectionFilter, setSectionFilter] = useState<number | 'all'>('all');
     const [saving, setSaving] = useState(false);
     const [dirty, setDirty] = useState(false);
-    const [message, setMessage] = useState<{ type: 'success' | 'danger'; text: string } | null>(null);
+    // Messages show as toasts (top right)
+    const setMessage = (m: { type: 'success' | 'danger'; text: string } | null) => {
+        if (m) (m.type === 'success' ? toast.success : toast.error)(m.text);
+    };
     const dragging = useRef<DragItem | null>(null);
     const [overKey, setOverKey] = useState<string | null>(null);
 
@@ -350,13 +354,6 @@ export default function VisaFieldConfig({ visaUid, visaName, countryLabel, initi
             </div>
 
             <div className="card-body">
-                {message && (
-                    <div className={`alert alert-${message.type} py-2`} role="alert">
-                        <i className={`fa ${message.type === 'success' ? 'fa-check-circle' : 'fa-exclamation-circle'} me-2`}></i>
-                        {message.text}
-                    </div>
-                )}
-
                 <div className="row g-2 mb-3 align-items-center">
                     <div className="col-md-auto">
                         {/* Assigned only / All */}

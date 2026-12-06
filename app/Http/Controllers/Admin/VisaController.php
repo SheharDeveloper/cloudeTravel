@@ -317,6 +317,9 @@ class VisaController extends Controller
             // The types a Yes / No field's follow-up fields can have
             'followUpTypes' => VisaField::FOLLOW_UP_TYPES,
             'fieldConfig' => $canConfigure ? $this->fieldConfigService->configuration($visa) : [],
+            // Assign Form: every uploaded PDF form, and which are on this visa ("form.*" permissions)
+            'pdfForms' => ($forms = app(\App\Services\PdfFormService::class))->can('view') ? $forms->forVisa($visa) : null,
+            'canAssignForms' => $forms->can('edit'),
         ];
     }
 

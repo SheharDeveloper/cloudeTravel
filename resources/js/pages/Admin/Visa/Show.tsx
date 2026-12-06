@@ -1,17 +1,21 @@
 import { useState } from 'react';
 import { usePage } from '@inertiajs/react';
+import { Toaster } from 'react-hot-toast';
 import type { Visa } from '@/services/visaService';
 import VisaFieldConfig, { type ConfigSection } from './VisaFieldConfig';
+import VisaFormAssign, { type VisaPdfForm } from './VisaFormAssign';
 
 const TABS = [
     { key: 'overview', label: 'Overview' },
     { key: 'fields', label: 'Assign Field' },
+    // Shown with the "form.view" permission (or to the superadmin)
+    { key: 'forms', label: 'Assign Form' },
 ];
 
 type CountryInfo = { id: number; countryName: string; countryCode: string; flag_url?: string } | null | undefined;
 
 export default function VisaShow() {
-    const { visa, currency, canConfigureFields, fieldConfig, fieldTypes, followUpTypes, initialTab } = usePage().props as unknown as {
+    const { visa, currency, canConfigureFields, fieldConfig, fieldTypes, followUpTypes, initialTab, pdfForms, canAssignForms } = usePage().props as unknown as {
         visa: Visa & { origin_country?: CountryInfo; destination_country?: CountryInfo };
         currency: { symbol: string };
         canConfigureFields: boolean;
@@ -19,7 +23,11 @@ export default function VisaShow() {
         fieldTypes: Record<string, string>;
         followUpTypes: Record<string, string>;
         initialTab?: string;
+        // null: no permission to see Forms
+        pdfForms: VisaPdfForm[] | null;
+        canAssignForms: boolean;
     };
+    const tabs = TABS.filter((t) => t.key !== 'forms' || pdfForms !== null);
     const [activeTab, setActiveTab] = useState(initialTab ?? 'overview');
 
     const symbol = currency?.symbol || '£';
@@ -69,6 +77,8 @@ export default function VisaShow() {
 
     return (
         <div>
+            {/* Assign Field / Assign Form messages */}
+            <Toaster position="top-right" />
             <div className="page-title">
                 <nav aria-label="breadcrumb">
                     <ol className="breadcrumb">
@@ -157,7 +167,7 @@ export default function VisaShow() {
                     <div className="card h-auto">
                         <div className="card-body p-2">
                             <ul className="nav nav-pills flex-column gap-1" role="tablist">
-                                {TABS.map((tab) => (
+                                {tabs.map((tab) => (
                                     <li className="nav-item" role="presentation" key={tab.key}>
                                         <button
                                             className={`nav-link w-100 text-start ${activeTab === tab.key ? 'active' : ''}`}
@@ -281,6 +291,10 @@ export default function VisaShow() {
                             text="Only a Super Admin can configure the application fields for a visa."
                         />
                     ))}
+
+                    {activeTab === 'forms' && pdfForms !== null && (
+                        <VisaFormAssign key={visa.uid} visaUid={visa.uid} initial={pdfForms} canEdit={canAssignForms} />
+                    )}
                 </div>
             </div>
         </div>

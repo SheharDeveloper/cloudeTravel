@@ -72,6 +72,12 @@ class Visa extends Model
         return $this->hasMany(VisaFieldAssignment::class);
     }
 
+    /** The PDF forms assigned to this visa (Visa → Assign Form), in order. */
+    public function pdfForms()
+    {
+        return $this->belongsToMany(PdfForm::class, 'visa_pdf_forms')->withPivot('sort_order')->withTimestamps()->orderBy('visa_pdf_forms.sort_order');
+    }
+
     protected static function boot()
     {
         parent::boot();

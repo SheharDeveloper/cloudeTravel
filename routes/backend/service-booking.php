@@ -23,6 +23,10 @@ Route::get('service-bookings/{uid}/invoice', [ServiceBookingController::class, '
 Route::get('agency-applications', [ServiceBookingController::class, 'agencyApplications'])->name('admin.agency-applications.index');
 Route::get('visa-applications/{uid}', [ServiceBookingController::class, 'showApplication'])->name('admin.visa-applications.show');
 Route::put('visa-applications/{uid}/status', [ServiceBookingController::class, 'updateApplicationStatus'])->name('admin.visa-applications.status');
+// Form tab: the applicant's answers by field slug, to fill an assigned PDF form
+Route::get('visa-applications/{uid}/form-values', [ServiceBookingController::class, 'formValues'])->name('admin.visa-applications.form-values');
+// Form tab → Edit: what was typed on this application's copy of a PDF form (its answers don't change)
+Route::put('visa-applications/{uid}/pdf-forms/{form}/edits', [ServiceBookingController::class, 'savePdfFormEdits'])->name('admin.visa-applications.pdf-form.edits');
 // Final Document: uploaded by the superadmin at the "Final Document" status; viewed by the agency too
 Route::post('visa-applications/{uid}/final-documents', [ServiceBookingController::class, 'uploadFinalDocuments'])->name('admin.visa-applications.final.upload');
 Route::delete('visa-applications/{uid}/final-documents/{document}', [ServiceBookingController::class, 'deleteFinalDocument'])->whereNumber('document')->name('admin.visa-applications.final.delete');

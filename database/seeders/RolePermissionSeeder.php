@@ -58,6 +58,11 @@ class RolePermissionSeeder extends Seeder
             }
         }
 
+        // Forms (PDF forms, superadmin side only)
+        foreach (\App\Services\PdfFormService::ACTIONS as $action) {
+            Permission::firstOrCreate(['name' => "form.{$action}", 'guard_name' => 'web']);
+        }
+
         // Login after checkout: a staff member may sign back in the same day after checking out
         foreach (['web', 'agency'] as $guard) {
             Permission::firstOrCreate(['name' => \App\Services\AttendanceService::LOGIN_AFTER_CHECKOUT, 'guard_name' => $guard]);

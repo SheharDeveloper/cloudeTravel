@@ -7,6 +7,7 @@ import ApplicationDocumentsTab, { type ApplicationDocumentItem } from '@/compone
 import SendEmailTab from '@/components/visa/SendEmailTab';
 import ProcessingTab from '@/components/visa/ProcessingTab';
 import FinalDocumentsTab, { type FinalDocumentItem } from '@/components/visa/FinalDocumentsTab';
+import AssignedFormsTab, { type AssignedPdfForm } from '@/components/visa/AssignedFormsTab';
 import { statusBadge, statusLabel } from './Index';
 
 interface Props {
@@ -58,6 +59,10 @@ interface Props {
     documents: ApplicationDocumentItem[];
     // Final Document: uploaded by the superadmin at the "Final Document" status
     finalDocuments?: FinalDocumentItem[];
+    // Form: the PDF forms assigned to the visa (null / missing = no "form.view" permission)
+    pdfForms?: AssignedPdfForm[] | null;
+    pdfFormsVisaUid?: string | null;
+    canAssignForms?: boolean;
     canRequestDocuments?: boolean;
     // The superadmin also gets the "Form" and "Processing" tabs
     isSuperadmin?: boolean;
@@ -88,8 +93,9 @@ const TABS = [
     // At the "Final Document" status (or once one is uploaded)
     { id: 'final', label: 'Final Document', icon: 'fas fa-award', finalOnly: true },
     { id: 'log', label: 'Visa Updation Log Data', icon: 'fas fa-history', notForClient: true },
+    // The PDF forms assigned to the visa: with the "form.view" permission (the superadmin always)
+    { id: 'form', label: 'Form', icon: 'fas fa-file-alt', formsOnly: true },
     // Superadmin only
-    { id: 'form', label: 'Form', icon: 'fas fa-file-alt', superadminOnly: true },
     { id: 'processing', label: 'Processing', icon: 'fas fa-cogs', superadminOnly: true },
 ];
 
@@ -207,8 +213,10 @@ export function ApplicationView({ portal }: { portal: ApplicationPortal }) {
     // "Form" and "Processing" are for the superadmin only; the client sees no Send Email or log
     const finalDocuments = props.finalDocuments ?? [];
     const isFinalStatus = application.status === 'final_document';
+    const pdfForms = isClient ? null : (props.pdfForms ?? null);
     const visibleTabs = TABS.filter((tab) => (!tab.superadminOnly || isSuperadmin) && !(isClient && tab.notForClient)
-        && (!tab.finalOnly || isFinalStatus || finalDocuments.length > 0));
+        && (!tab.finalOnly || isFinalStatus || finalDocuments.length > 0)
+        && (!tab.formsOnly || pdfForms !== null));
 
     // "Application form saved / submitted" after saving (the client portal shows its own message)
     useEffect(() => {
@@ -487,6 +495,15 @@ export function ApplicationView({ portal }: { portal: ApplicationPortal }) {
                         canUpload={isSuperadmin}
                         isFinalStatus={isFinalStatus}
                         baseUrl={baseUrl}
+                    />
+                ) : activeTab === 'form' && pdfForms !== null ? (
+                    /* The PDF forms assigned to this visa */
+                    <AssignedFormsTab
+                        forms={pdfForms}
+                        applicationUid={application.uid}
+                        applicantName={[application.first_name, application.last_name].filter(Boolean).join(' ')}
+                        visaUid={props.pdfFormsVisaUid}
+                        canAssign={!!props.canAssignForms}
                     />
                 ) : activeTab === 'processing' && isSuperadmin ? (
                     /* Superadmin: change the application's status */

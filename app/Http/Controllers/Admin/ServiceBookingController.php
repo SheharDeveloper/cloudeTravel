@@ -161,7 +161,61 @@ class ServiceBookingController extends Controller
             'statuses' => VisaApplicationService::STATUSES,
             // Final Document: what the superadmin uploaded at the "Final Document" status
             'finalDocuments' => app(\App\Services\ApplicationFinalDocumentService::class)->forApplication($application),
+            // Form: the PDF forms assigned to this application's visa (null = no "form.view" permission)
+            'pdfForms' => ($pdfForms = app(\App\Services\PdfFormService::class))->can('view')
+                ? $pdfForms->assignedTo(\App\Models\Visa::where('uid', $application->booking?->details['visa_uid'] ?? null)->first(), $application)
+                : null,
+            'pdfFormsVisaUid' => $application->booking?->details['visa_uid'] ?? null,
+            'canAssignForms' => $pdfForms->can('edit'),
         ]);
+    }
+
+    /** Form tab: this applicant's answers by field slug, to fill an assigned PDF form (JSON). */
+    public function formValues(string $uid)
+    {
+        abort_unless(app(\App\Services\PdfFormService::class)->can('view'), 403);
+        $application = $this->applicationService->findViewable($uid);
+
+        $formService = app(\App\Services\ApplicationFormService::class);
+
+        return response()->json([
+            'values' => $formService->valuesBySlug($application),
+            // Uploaded images (e.g. the photo), to draw in a form's image boxes
+            'images' => collect($formService->imagesBySlug($application))
+                ->map(fn ($f) => "/admin/visa-applications/{$uid}/form/file?" . http_build_query(['path' => $f['path'], 'name' => $f['name']]))
+                ->all(),
+        ]);
+    }
+
+    /**
+     * Form tab → Edit → Save: what was typed on this application's copy of a
+     * PDF form (box id => text). Only this application's PDF changes; its
+     * answers (Fill Application) stay as they are.
+     */
+    public function savePdfFormEdits(Request $request, string $uid, string $form)
+    {
+        abort_unless(app(\App\Services\PdfFormService::class)->can('view'), 403);
+        $application = $this->applicationService->findViewable($uid);
+        $pdfForm = \App\Models\PdfForm::where('uid', $form)->firstOrFail();
+
+        $validated = $request->validate([
+            'values' => 'present|array|max:2000',
+            'values.*' => 'nullable|string|max:500',
+            // Texts added anywhere on the page (Add text)
+            'custom' => 'nullable|array|max:300',
+            'custom.*.id' => 'nullable|string|max:30',
+            'custom.*.page' => 'required|integer|min:1',
+            'custom.*.x' => 'required|numeric',
+            'custom.*.y' => 'required|numeric',
+            'custom.*.size' => 'nullable|numeric|min:5|max:30',
+            'custom.*.text' => 'nullable|string|max:500',
+            'custom.*.font' => 'nullable|in:helvetica,times,courier',
+            'custom.*.bold' => 'nullable|boolean',
+            'custom.*.italic' => 'nullable|boolean',
+        ]);
+        $saved = app(\App\Services\PdfFormService::class)->saveEdits($application, $pdfForm, $validated['values'], $validated['custom'] ?? []);
+
+        return response()->json(['edits' => (object) $saved['edits'], 'custom' => $saved['custom']]);
     }
 
     /** Final Document: the superadmin uploads the final documents, once the application is at "Final Document". */

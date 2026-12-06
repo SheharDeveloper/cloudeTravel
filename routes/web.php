@@ -41,6 +41,7 @@ Route::middleware('auth')->prefix('admin')->group(function () {
     require __DIR__.'/backend/package.php';
     require __DIR__.'/backend/country.php';
     require __DIR__.'/backend/tax-setup.php';
+    require __DIR__.'/backend/pdf-form.php';
 
     // Settings Management
     Route::inertia('settings', 'Admin/Settings/Index')->name('admin.settings.index');

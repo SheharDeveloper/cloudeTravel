@@ -55,6 +55,8 @@ const getSuperadminMenuItems = (companyName: string): MenuItem[] => [
     { type: 'link', icon: 'fa-solid fa-tags', label: 'Visa Type', href: '/admin/visa-types', permission: 'visa.view' },
     { type: 'link', icon: 'fa-solid fa-passport', label: 'Visas', href: '/admin/visa-services', permission: 'visa.view' },
     { type: 'link', icon: 'fa-solid fa-file-invoice-dollar', label: 'Tax Setup', href: '/admin/tax-setups' },
+    // PDF forms (e.g. a declaration), assigned to visas
+    { type: 'link', icon: 'fa-solid fa-file-pdf', label: 'Forms', href: '/admin/pdf-forms', permission: 'form.view' },
     // The superadmin works on the visa applications agencies send ("Send to Admin");
     // Visa / Pending Applications are the agencies' own lists
     { type: 'link', icon: 'fa-solid fa-inbox', label: 'Visa Applications', href: '/admin/agency-applications', permission: 'visa.view' },

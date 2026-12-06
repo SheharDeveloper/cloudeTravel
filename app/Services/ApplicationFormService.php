@@ -274,6 +274,97 @@ class ApplicationFormService
     }
 
     /** An answer as the log shows it: "Yes: Riya, Aman" for children, "A, B" for checkboxes, the file's name. */
+    /**
+     * The application's answers as plain text by field slug, for filling a PDF
+     * form (Forms). Includes what's prefilled for a draft, every slug that holds
+     * the same answer (SLUG_ALIASES), a Yes / No's details as "slug.Detail
+     * name", and the applicant's own record (name, email, passport…).
+     *
+     * @return array<string, string>
+     */
+    public function valuesBySlug(BookingApplication $application): array
+    {
+        $form = $this->formFor($application);
+        $answers = (array) $form['answers'];
+        $values = [];
+
+        foreach ($form['sections'] as $section) {
+            foreach ($section['fields'] as $field) {
+                $raw = trim((string) ($answers[$field['id']] ?? ''));
+                if ($raw === '') {
+                    continue;
+                }
+                if ($field['input'] === 'yesno_details') {
+                    $data = json_decode($raw, true) ?? ['answer' => $raw];
+                    $text = (string) ($data['answer'] ?? '');
+                    foreach ($data['details'] ?? [] as $name => $detail) {
+                        if (is_scalar($detail) && trim((string) $detail) !== '') {
+                            $values["{$field['slug']}.{$name}"] = (string) $detail;
+                        }
+                    }
+                } else {
+                    $text = (string) $this->displayValue($field['input'], $raw);
+                }
+                if ($text === '') {
+                    continue;
+                }
+                foreach ($this->sameAnswerSlugs($field['slug']) as $slug) {
+                    $values[$slug] ??= $text;
+                }
+            }
+        }
+
+        // The applicant's own record, for anything the form doesn't ask
+        $base = [
+            'first_name' => $application->first_name,
+            'last_name' => $application->last_name,
+            'full_name' => trim("{$application->first_name} {$application->last_name}"),
+            'email_address' => $application->email,
+            'phone_number_mobile' => $application->phone,
+            'passport_number' => $application->passport_number,
+            'nationality' => $application->nationality,
+            'application_number' => $application->application_number,
+        ];
+        foreach ($base as $slug => $value) {
+            if (trim((string) $value) !== '') {
+                $values[$slug] ??= (string) $value;
+            }
+        }
+
+        return $values;
+    }
+
+    /**
+     * Uploaded images (file answers that are JPG / PNG / WEBP) by field slug,
+     * for drawing them on a PDF form: slug => ['path' => …, 'name' => …].
+     *
+     * @return array<string, array{path: string, name: string}>
+     */
+    public function imagesBySlug(BookingApplication $application): array
+    {
+        $form = $this->formFor($application);
+        $answers = (array) $form['answers'];
+        $images = [];
+
+        foreach ($form['sections'] as $section) {
+            foreach ($section['fields'] as $field) {
+                if ($field['input'] !== 'file') {
+                    continue;
+                }
+                $file = json_decode((string) ($answers[$field['id']] ?? ''), true);
+                $path = (string) ($file['path'] ?? '');
+                if ($path === '' || ! preg_match('/\.(jpe?g|png|webp)$/i', $path)) {
+                    continue;
+                }
+                foreach ($this->sameAnswerSlugs($field['slug']) as $slug) {
+                    $images[$slug] ??= ['path' => $path, 'name' => (string) ($file['name'] ?? basename($path))];
+                }
+            }
+        }
+
+        return $images;
+    }
+
     private function displayValue(string $input, ?string $value): ?string
     {
         if ($value === null) {
