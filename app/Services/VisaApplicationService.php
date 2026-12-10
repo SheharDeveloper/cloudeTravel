@@ -219,6 +219,9 @@ class VisaApplicationService
             'status' => 'submitted',
         ]);
 
+        // The superadmin's B2B invoice to the agency for this booking (made once)
+        app(B2bInvoiceService::class)->generateIfMissing($application->booking);
+
         return $application;
     }
 

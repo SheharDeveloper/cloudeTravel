@@ -34,6 +34,12 @@ class InvoiceController extends Controller
         return $this->listPage($request, 'refunded');
     }
 
+    /** B2B Invoices: only the superadmin's trade invoices to agencies. */
+    public function b2b(Request $request)
+    {
+        return $this->listPage($request, 'b2b');
+    }
+
     private function listPage(Request $request, string $scope)
     {
         $this->authorizeInvoice('list');
@@ -69,7 +75,7 @@ class InvoiceController extends Controller
     {
         $this->authorizeInvoice('list');
         abort_unless(in_array($format, ['xlsx', 'csv'], true), 404);
-        $rows = $this->invoices->exportRows($this->filters($request) + ['scope' => $request->query('scope') === 'refunded' ? 'refunded' : 'invoices']);
+        $rows = $this->invoices->exportRows($this->filters($request) + ['scope' => in_array($request->query('scope'), ['refunded', 'b2b'], true) ? $request->query('scope') : 'invoices']);
         $name = 'invoices-' . now()->format('Y-m-d');
 
         if ($format === 'xlsx') {
@@ -92,13 +98,22 @@ class InvoiceController extends Controller
     public function change(string $uid, string $mode)
     {
         $this->authorizeInvoice($mode === 'amend' ? 'amendment' : 'edit');
+        $this->refuseB2b($uid, 'edited or amended');
         return redirect()->route('admin.service-bookings.edit', ['uid' => $uid] + ($mode === 'amend' ? ['mode' => 'amend'] : []));
+    }
+
+    /** A B2B invoice (superadmin → agency) is locked: only payments are recorded on it. */
+    private function refuseB2b(string $uid, string $what): void
+    {
+        $booking = \App\Models\ServiceBooking::where('uid', $uid)->first();
+        abort_if($booking && \App\Services\B2bInvoiceService::isB2b($booking), 403, "A B2B invoice can't be {$what}.");
     }
 
     /** "Refund": gives back what was paid, less the charges. */
     public function refund(Request $request, string $uid)
     {
         $this->authorizeInvoice('refund');
+        $this->refuseB2b($uid, 'refunded');
         $validated = $request->validate([
             'charges' => 'nullable|array',
             'charges.*' => 'nullable|numeric|min:0',

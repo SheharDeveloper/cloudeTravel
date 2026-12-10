@@ -7,6 +7,8 @@ use Illuminate\Support\Facades\Route;
 // Invoices: one per booking, from the agency (or superadmin) to its client
 Route::get('invoices', [\App\Http\Controllers\Admin\InvoiceController::class, 'index'])->name('admin.invoices.index');
 Route::get('invoices/refunded', [\App\Http\Controllers\Admin\InvoiceController::class, 'refunded'])->name('admin.invoices.refunded');
+// B2B Invoices: the superadmin's trade invoices to agencies only
+Route::get('invoices/b2b', [\App\Http\Controllers\Admin\InvoiceController::class, 'b2b'])->name('admin.invoices.b2b');
 Route::get('invoices/export/{format}', [\App\Http\Controllers\Admin\InvoiceController::class, 'export'])->whereIn('format', ['xlsx', 'csv'])->name('admin.invoices.export');
 Route::get('invoices/{uid}', [\App\Http\Controllers\Admin\InvoiceController::class, 'show'])->name('admin.invoices.show');
 Route::get('invoices/{uid}/{mode}', [\App\Http\Controllers\Admin\InvoiceController::class, 'change'])->whereIn('mode', ['edit', 'amend'])->name('admin.invoices.change');
@@ -23,6 +25,8 @@ Route::get('service-bookings/{uid}/invoice', [ServiceBookingController::class, '
 Route::get('agency-applications', [ServiceBookingController::class, 'agencyApplications'])->name('admin.agency-applications.index');
 Route::get('visa-applications/{uid}', [ServiceBookingController::class, 'showApplication'])->name('admin.visa-applications.show');
 Route::put('visa-applications/{uid}/status', [ServiceBookingController::class, 'updateApplicationStatus'])->name('admin.visa-applications.status');
+// B2B Invoice: the superadmin bills the agency for the booking (its own price; locked once made)
+Route::post('visa-applications/{uid}/b2b-invoice', [ServiceBookingController::class, 'generateB2bInvoice'])->name('admin.visa-applications.b2b-invoice');
 // Form tab: the applicant's answers by field slug, to fill an assigned PDF form
 Route::get('visa-applications/{uid}/form-values', [ServiceBookingController::class, 'formValues'])->name('admin.visa-applications.form-values');
 // Form tab → Edit: what was typed on this application's copy of a PDF form (its answers don't change)

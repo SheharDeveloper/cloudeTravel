@@ -16,6 +16,8 @@ const INVOICES_MENU: MenuItem = {
     permission: 'invoice.list',
     children: [
         { label: 'Invoices', href: '/admin/invoices' },
+        // The trade invoices the superadmin billed this agency
+        { label: 'B2B Invoices', href: '/admin/invoices/b2b' },
         { label: 'Old Invoices', href: '/admin/invoices/old', soon: true },
         { label: 'Amended Invoices', href: '/admin/invoices/amended', soon: true },
         { label: 'Canceled Invoices', href: '/admin/invoices/canceled', soon: true },
@@ -30,6 +32,15 @@ const INVOICES_MENU: MenuItem = {
         { label: 'Issues', href: '/admin/invoices/issues', soon: true },
         { label: 'VAT', href: '/admin/invoices/vat', soon: true },
     ],
+};
+
+// The superadmin's invoices are its B2B (trade) invoices to agencies: only that list
+const SUPERADMIN_INVOICES_MENU: MenuItem = {
+    type: 'dropdown',
+    icon: 'fa-solid fa-file-invoice-dollar',
+    label: 'Invoices',
+    permission: 'invoice.list',
+    children: [{ label: 'B2B Invoices', href: '/admin/invoices/b2b' }],
 };
 
 // Clients, with Client Documents (documents received from clients) under it
@@ -80,7 +91,7 @@ const getSuperadminMenuItems = (companyName: string): MenuItem[] => [
 
     { type: 'link', icon: 'fa-solid fa-calendar-check', label: 'Bookings', href: '/admin/bookings', permission: 'booking.view' },
     { type: 'link', icon: 'fa-solid fa-file-invoice', label: 'Service Bookings', href: '/admin/service-bookings' },
-    INVOICES_MENU,
+    SUPERADMIN_INVOICES_MENU,
     { type: 'link', icon: 'fa-solid fa-envelope', label: 'Contact Requests', href: '/admin/contact-requests', permission: 'contact-request.view' },
     { type: 'link', icon: 'fa-solid fa-quote-left', label: 'Travel Quotes', href: '/admin/travel-quote', permission: 'travel-quote.view' },
 

@@ -314,7 +314,8 @@
     <div class="invoice-info">
         <div class="invoice-info-box"></div>
         <div class="invoice-info-box">
-                  <div class="invoice-title">INVOICE</div>
+                  {{-- A B2B invoice (superadmin → agency) is a trade invoice --}}
+                  <div class="invoice-title">{{ ! empty($booking->details['b2b']) ? 'TRADE INVOICE' : 'INVOICE' }}</div>
 
         </div>
         <div class="invoice-info-right">
@@ -557,10 +558,18 @@
             </tr>
         </thead>
         <tbody>
-            {{-- One row per applicant on the booking --}}
-            @foreach($booking->applications as $application)
+            {{-- One row per applicant on the booking (a B2B invoice: the applicants of the agency's booking it bills) --}}
+            @php
+                $visaRows = $booking->applications->isNotEmpty()
+                    ? $booking->applications->map(fn ($a) => (object) ['name' => trim($a->first_name . ' ' . $a->last_name), 'amount' => (float) $a->amount])
+                    : collect($booking->details['b2b']['applicants'] ?? [])->map(fn ($n) => (object) [
+                        'name' => $n,
+                        'amount' => round((float) $booking->total_amount / max(1, (int) $booking->passengers), 2),
+                    ]);
+            @endphp
+            @foreach($visaRows as $application)
                 <tr>
-                    <td>{{ strtoupper($application->first_name . ' ' . $application->last_name) }}</td>
+                    <td>{{ strtoupper($application->name) }}</td>
                     <td>{{ strtoupper($origin) }} <br>
                         To <br>
                         {{ strtoupper($destination) }}

@@ -14,6 +14,9 @@ interface Props {
         confirmed_via: 'esign' | 'paper' | null;
         invoice_url: string;
         booking_url: string;
+        // B2B invoice (superadmin → agency): locked, no client confirmation or booking page
+        b2b?: { agency: string | null; booking_invoice: string | null } | null;
+        locked?: boolean;
     };
 }
 
@@ -64,13 +67,19 @@ export default function InvoiceShow() {
                             <strong>{invoice.service_name}</strong>
                             {invoice.receiver?.name && <> · {invoice.receiver.name}{invoice.receiver.cid ? ` (${invoice.receiver.cid})` : ''}</>}
                             <> · {invoice.total}</>
-                            <span className={`ms-2 ${invoice.confirmed_via ? 'text-success' : 'text-danger'}`}>{invoice.confirmation_label}</span>
+                            {invoice.b2b ? (
+                                <span className="ms-2 badge bg-dark"><i className="fa fa-lock me-1"></i>Trade Invoice (B2B){invoice.b2b.booking_invoice ? ` for ${invoice.b2b.booking_invoice}` : ''}</span>
+                            ) : (
+                                <span className={`ms-2 ${invoice.confirmed_via ? 'text-success' : 'text-danger'}`}>{invoice.confirmation_label}</span>
+                            )}
                         </div>
                     </div>
                     <div className="d-flex gap-2">
-                        <a href={invoice.booking_url} className="btn btn-outline-primary btn-sm">
-                            <i className="fa fa-eye me-2"></i>Booking
-                        </a>
+                        {!invoice.b2b && (
+                            <a href={invoice.booking_url} className="btn btn-outline-primary btn-sm">
+                                <i className="fa fa-eye me-2"></i>Booking
+                            </a>
+                        )}
                         <button type="button" className="btn btn-primary btn-sm" onClick={print} disabled={loading}>
                             <i className="fa fa-print me-2"></i>Print
                         </button>

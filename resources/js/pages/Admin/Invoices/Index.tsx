@@ -5,6 +5,11 @@ import { ProtectedRoute } from '@/lib/ProtectedRoute';
 import DatePicker from '@/components/DatePicker';
 
 interface InvoiceRow {
+    // B2B invoice: the superadmin billed an agency; locked (no edit / amendment / refund / cancel)
+    b2b?: { agency: string | null; booking_invoice: string | null } | null;
+    locked?: boolean;
+    // This session issued it (only the issuer records payments or changes it)
+    is_issuer?: boolean;
     uid: string;
     invoice_number: string;
     invoice_date: string | null;
@@ -58,7 +63,7 @@ interface InvoiceRow {
 
 type InvoiceChange = { at: string; by: string | null; number_before?: string; changes: { field: string; old: string; new: string }[] };
 
-type Filters = { search: string; service: string; date_type: string; start: string; end: string; per_page: number; scope?: 'invoices' | 'refunded' };
+type Filters = { search: string; service: string; date_type: string; start: string; end: string; per_page: number; scope?: 'invoices' | 'refunded' | 'b2b' };
 
 interface Props {
     invoices: {
@@ -128,8 +133,11 @@ export default function InvoicesIndex() {
     const [createType, setCreateType] = useState('');
     // Invoices, or Refunded Invoices (same page, its own list)
     const refundedList = filters.scope === 'refunded';
-    const listPath = refundedList ? '/admin/invoices/refunded' : '/admin/invoices';
-    const canCreate = !refundedList && Object.keys(createTypes ?? {}).length > 0;
+    // B2B Invoices: only the superadmin's trade invoices to agencies (same page, its own list)
+    const b2bList = filters.scope === 'b2b';
+    const listPath = refundedList ? '/admin/invoices/refunded' : b2bList ? '/admin/invoices/b2b' : '/admin/invoices';
+    const listTitle = refundedList ? 'Refunded Invoices' : b2bList ? 'B2B Invoices' : 'Invoice';
+    const canCreate = !refundedList && !b2bList && Object.keys(createTypes ?? {}).length > 0;
     const [form, setForm] = useState<Filters>(filters);
     // The open Action menu, pinned to the screen under its button (the table scrolls sideways)
     const [openMenu, setOpenMenu] = useState<string | null>(null);
@@ -216,7 +224,7 @@ export default function InvoicesIndex() {
         post(`remind-${inv.uid}`, `/admin/service-bookings/${inv.uid}/${path}`);
     };
 
-    const exportQuery = toQuery({ ...filters, per_page: undefined, scope: refundedList ? 'refunded' : undefined });
+    const exportQuery = toQuery({ ...filters, per_page: undefined, scope: refundedList ? 'refunded' : b2bList ? 'b2b' : undefined });
     const hasFilters = !!(filters.search || filters.service || filters.date_type || filters.start || filters.end);
 
     const menuItem = (label: string, className: string, onClick: () => void, disabled = false) => (
@@ -232,10 +240,10 @@ export default function InvoicesIndex() {
             <div className="page-title d-flex justify-content-between align-items-center flex-wrap gap-2">
                 <nav aria-label="breadcrumb">
                     <ol className="breadcrumb">
-                        <li><h1>{refundedList ? 'Refunded Invoices' : 'Invoice'}</h1></li>
+                        <li><h1>{listTitle}</h1></li>
                         <li className="breadcrumb-item"><a href="/dashboard">Home</a></li>
                         {refundedList && <li className="breadcrumb-item"><a href="/admin/invoices">Invoice</a></li>}
-                        <li className="breadcrumb-item active">{refundedList ? 'Refunded Invoices' : 'Invoice'}</li>
+                        <li className="breadcrumb-item active">{listTitle}</li>
                     </ol>
                 </nav>
                 {canCreate && (
@@ -380,6 +388,12 @@ export default function InvoicesIndex() {
                                         <tr key={inv.uid}>
                                             <td className="text-nowrap">
                                                 {inv.invoice_number}
+                                                {inv.b2b && (
+                                                    <span className="badge bg-dark d-block mt-1" style={{ width: 'fit-content' }}
+                                                        title={`Superadmin → ${inv.b2b.agency ?? 'agency'}${inv.b2b.booking_invoice ? ` · for ${inv.b2b.booking_invoice}` : ''} (locked)`}>
+                                                        <i className="fa fa-lock me-1"></i>B2B
+                                                    </span>
+                                                )}
                                                 {inv.edits.length > 0 && (
                                                     <span
                                                         className="badge bg-info text-white d-block mt-1"
@@ -471,17 +485,17 @@ export default function InvoicesIndex() {
                                                         onClick={(e) => e.stopPropagation()}
                                                     >
                                                         {can.view && menuItem('View', 'btn-info', () => router.visit(`/admin/invoices/${inv.uid}`))}
-                                                        {can.edit && !inv.refunded && menuItem(inv.edits.length ? `Edit (${inv.edits.length})` : 'Edit', 'btn-primary', () => editInvoice(inv, 'edit'))}
-                                                        {can.amendment && !inv.refunded && menuItem(inv.amendments.length ? `Amendment (${inv.amendments.length})` : 'Amendment', 'btn-danger', () => editInvoice(inv, 'amend'))}
-                                                        {can.cancel && menuItem('Cancel', 'btn-danger', () => setComingSoon('Cancel'))}
-                                                        {can.pay && !inv.refunded && inv.pending_amount > 0 && !['rejected', 'cancelled'].includes(inv.status) &&
+                                                        {can.edit && !inv.refunded && !inv.locked && menuItem(inv.edits.length ? `Edit (${inv.edits.length})` : 'Edit', 'btn-primary', () => editInvoice(inv, 'edit'))}
+                                                        {can.amendment && !inv.refunded && !inv.locked && menuItem(inv.amendments.length ? `Amendment (${inv.amendments.length})` : 'Amendment', 'btn-danger', () => editInvoice(inv, 'amend'))}
+                                                        {can.cancel && !inv.locked && menuItem('Cancel', 'btn-danger', () => setComingSoon('Cancel'))}
+                                                        {can.pay && inv.is_issuer !== false && !inv.refunded && inv.pending_amount > 0 && !['rejected', 'cancelled'].includes(inv.status) &&
                                                             menuItem('Pay', 'btn-success', () => {
                                                                 setOpenMenu(null);
                                                                 setPaying(inv);
                                                             })}
-                                                        {can.refund && !inv.refunded && inv.paid_amount > 0 &&
+                                                        {can.refund && !inv.refunded && !inv.locked && inv.paid_amount > 0 &&
                                                             menuItem('Refund', 'btn-success', () => { setOpenMenu(null); setRefundAsk(inv); })}
-                                                        {inv.sign !== 'signed' && !['rejected', 'cancelled'].includes(inv.status) &&
+                                                        {inv.sign !== 'signed' && !inv.locked && !['rejected', 'cancelled'].includes(inv.status) &&
                                                             menuItem(
                                                                 inv.sign === 'expired' ? 'Send Reminder (new link)' : 'Send Reminder',
                                                                 'btn-danger',
@@ -491,7 +505,10 @@ export default function InvoicesIndex() {
                                                 )}
                                             </td>
                                             <td style={{ minWidth: 190 }}>
-                                                {inv.confirmed_via ? (
+                                                {inv.locked ? (
+                                                    // B2B invoice: no client signature to confirm
+                                                    <span className="text-muted small">B2B invoice{inv.b2b?.booking_invoice ? ` for ${inv.b2b.booking_invoice}` : ''}</span>
+                                                ) : inv.confirmed_via ? (
                                                     <>
                                                         <span className="text-success fw-bold">{inv.confirmation_label}</span>
                                                         <small className="d-block text-muted">{fmtDateTime(inv.confirmed_at)}</small>

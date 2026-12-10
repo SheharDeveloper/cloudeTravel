@@ -65,7 +65,7 @@ class InvoiceService
     /** One invoice of the current owner, for the in-app View page. */
     public function findForView(string $uid): array
     {
-        return $this->row($this->owned()->with('client:id,uid,cid,name,email,phone', 'client.address', 'signature', 'applications:id,service_booking_id,first_name,last_name')->where('uid', $uid)->firstOrFail());
+        return $this->row($this->visible()->with('client:id,uid,cid,name,email,phone', 'client.address', 'signature', 'applications:id,service_booking_id,first_name,last_name')->where('uid', $uid)->firstOrFail());
     }
 
     /**
@@ -353,12 +353,16 @@ class InvoiceService
         $service = (string) ($filters['service'] ?? '');
         $dateColumn = ($filters['date_type'] ?? '') === 'travel' ? 'service_date' : 'created_at';
 
-        return $this->owned()
+        return $this->visible()
             ->with('client:id,uid,cid,name,email,phone', 'client.address', 'signature', 'applications:id,service_booking_id,first_name,last_name')
             // Refunded invoices have their own list (Refunded Invoices); the Invoices list leaves them out
-            ->when(($filters['scope'] ?? '') === 'refunded',
-                fn ($q) => $q->whereNotNull('details->refund'),
-                fn ($q) => $q->whereNull('details->refund'))
+            // B2B Invoices: only the superadmin's trade invoices to agencies (refunded or not);
+            // the other lists leave B2B invoices out (they have their own B2B Invoices page)
+            ->when(($filters['scope'] ?? '') === 'b2b',
+                fn ($q) => $q->whereNotNull('details->b2b'),
+                fn ($q) => $q->whereNull('details->b2b')->when(($filters['scope'] ?? '') === 'refunded',
+                    fn ($q) => $q->whereNotNull('details->refund'),
+                    fn ($q) => $q->whereNull('details->refund')))
             ->when(isset(self::SERVICES[$service]), fn ($q) => $q->where('service', $service))
             ->when(! empty($filters['start']), fn ($q) => $q->whereDate($dateColumn, '>=', $filters['start']))
             ->when(! empty($filters['end']), fn ($q) => $q->whereDate($dateColumn, '<=', $filters['end']))
@@ -375,6 +379,29 @@ class InvoiceService
                 });
             })
             ->latest('id');
+    }
+
+    /**
+     * Invoices this session sees: its own, and — for an agency — the B2B
+     * invoices the superadmin billed it (view only: changes go through owned()).
+     */
+    private function visible(): Builder
+    {
+        $owner = $this->contactInfoService->currentOwner();
+        if (! $owner instanceof \App\Models\Agency) {
+            return $this->owned();
+        }
+
+        return ServiceBooking::where(function ($q) use ($owner) {
+            $q->where(fn ($o) => $o->where('owner_type', get_class($owner))->where('owner_id', $owner->id))
+                ->orWhere('details->b2b->agency_id', $owner->id);
+        });
+    }
+
+    /** One invoice's row (as the Invoices list shows it). */
+    public function rowFor(ServiceBooking $b): array
+    {
+        return $this->row($b->loadMissing('client:id,uid,cid,name,email,phone', 'client.address', 'signature', 'applications:id,service_booking_id,first_name,last_name'));
     }
 
     private function owned(): Builder
@@ -414,8 +441,15 @@ class InvoiceService
             'receiver' => $b->client
                 ? ['uid' => $b->client->uid, 'cid' => $b->client->cid, 'name' => $b->client->name, 'phone' => $b->client->phone]
                 : ($customer ? ['uid' => null, 'cid' => null, 'name' => $customer['name'] ?? null, 'phone' => $customer['phone'] ?? null] : null),
-            // Every application on the booking: one invoice covers them all
-            'applicants' => $b->applications->map(fn ($a) => trim("{$a->first_name} {$a->last_name}"))->values()->all(),
+            // Every application on the booking: one invoice covers them all (a B2B invoice: those of the agency's booking)
+            'applicants' => $b->applications->isNotEmpty()
+                ? $b->applications->map(fn ($a) => trim("{$a->first_name} {$a->last_name}"))->values()->all()
+                : ($d['b2b']['applicants'] ?? []),
+            // B2B invoice: the superadmin billed an agency; locked (no edit / amendment / refund)
+            'b2b' => ! empty($d['b2b']) ? ['agency' => $d['b2b']['agency_name'] ?? null, 'booking_invoice' => $d['b2b']['booking_invoice'] ?? null] : null,
+            'locked' => ! empty($d['b2b']),
+            // Only the issuer changes an invoice or records its payments (an agency views its B2B invoices)
+            'is_issuer' => ($owner = $this->contactInfoService->currentOwner()) && $b->owner_type === get_class($owner) && (int) $b->owner_id === (int) $owner->id,
             'travel_date' => $b->service_date?->toDateString(),
             'return_date' => $d['checkout_date'] ?? null,
             'booking_date' => $b->created_at?->toIso8601String(),

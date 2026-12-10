@@ -159,6 +159,8 @@ class ServiceBookingController extends Controller
             'isSuperadmin' => $this->applicationService->isSuperadmin(),
             // Processing: the statuses the superadmin can choose from
             'statuses' => VisaApplicationService::STATUSES,
+            // B2B Invoice (superadmin → the agency): the invoice, or the superadmin's price to generate it
+            'b2b' => $this->b2bFor($application),
             // Final Document: what the superadmin uploaded at the "Final Document" status
             'finalDocuments' => app(\App\Services\ApplicationFinalDocumentService::class)->forApplication($application),
             // Form: the PDF forms assigned to this application's visa (null = no "form.view" permission)
@@ -259,6 +261,36 @@ class ServiceBookingController extends Controller
         return back()->with('success', 'Final document uploaded.');
     }
 
+    /** The application page's B2B Invoice data: for the superadmin and the agency, on an agency's visa booking. */
+    private function b2bFor(\App\Models\BookingApplication $application): ?array
+    {
+        $b2b = app(\App\Services\B2bInvoiceService::class);
+        $booking = $application->booking;
+        if (! $booking || ! $b2b->agencyOf($booking)) {
+            return null;
+        }
+        $invoice = $b2b->forBooking($booking);
+        $isSuperadmin = $this->applicationService->isSuperadmin();
+
+        return [
+            'invoice' => $invoice ? $b2b->summary($invoice, $this->invoiceService) : null,
+            // The superadmin's price, to generate it (the agency doesn't see it until then)
+            'quote' => ! $invoice && $isSuperadmin ? $b2b->quote($booking) : null,
+            'can_generate' => $isSuperadmin && ! $invoice,
+            'can_pay' => $isSuperadmin,
+        ];
+    }
+
+    /** B2B Invoice: the superadmin bills the agency for this application's booking (its own price). */
+    public function generateB2bInvoice(string $uid)
+    {
+        abort_unless($this->applicationService->isSuperadmin(), 403);
+        $application = $this->applicationService->findViewable($uid);
+        $invoice = app(\App\Services\B2bInvoiceService::class)->generate($application->booking);
+
+        return back()->with('success', "B2B invoice {$invoice->invoice_number} generated for the agency.");
+    }
+
     /** Final Document: the superadmin removes one (and its copy in the client's Documents). */
     public function deleteFinalDocument(string $uid, int $document)
     {
@@ -357,7 +389,15 @@ class ServiceBookingController extends Controller
     /** The booking's invoice (printable), before or after it's signed. */
     public function invoice(string $uid)
     {
-        $booking = $this->owned()->where('uid', $uid)->firstOrFail();
+        $booking = $this->owned()->where('uid', $uid)->first();
+        // An agency also opens the B2B invoices the superadmin billed it (view only)
+        if (! $booking) {
+            $owner = app(\App\Services\ContactInfoService::class)->currentOwner();
+            $booking = $owner instanceof \App\Models\Agency
+                ? \App\Models\ServiceBooking::where('uid', $uid)->where('details->b2b->agency_id', $owner->id)->first()
+                : null;
+        }
+        abort_unless($booking, 404);
 
         return view('documents.invoice', $this->signService->invoiceData($booking));
     }
@@ -407,6 +447,8 @@ class ServiceBookingController extends Controller
     {
         $booking = $this->owned()->where('uid', $uid)->firstOrFail();
         abort_unless($booking->service === 'visa', 404);
+        // A B2B invoice (superadmin → agency) is locked
+        abort_if(\App\Services\B2bInvoiceService::isB2b($booking), 403, "A B2B invoice can't be edited or amended.");
 
         // Every way in sets the mode afresh: an Amendment only when asked for (?mode=amend), else an Edit
         $this->invoiceService->rememberChangeMode($uid, $request->query('mode') === 'amend' ? 'amend' : 'edit');
@@ -418,6 +460,7 @@ class ServiceBookingController extends Controller
     {
         $booking = $this->owned()->with('applications')->where('uid', $uid)->firstOrFail();
         abort_unless($booking->service === 'visa', 404);
+        abort_if(\App\Services\B2bInvoiceService::isB2b($booking), 403, "A B2B invoice can't be edited or amended.");
 
         // Edit (anything) or Amendment (only the date, country and visa: the client and applicants stay)
         $mode = $this->invoiceService->pullChangeMode($uid);
