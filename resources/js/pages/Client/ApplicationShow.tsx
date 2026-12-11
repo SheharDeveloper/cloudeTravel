@@ -1,4 +1,5 @@
 import { usePage } from '@inertiajs/react';
+import { Toaster } from 'react-hot-toast';
 import ClientLayout from '@/layouts/client/ClientLayout';
 import { ApplicationView } from '@/pages/Admin/ServiceBookings/ApplicationShow';
 
@@ -18,6 +19,7 @@ export default function ClientApplicationShow() {
                 </a>
             </div>
             <ApplicationView portal="client" />
+            <Toaster position="top-right" />
         </ClientLayout>
     );
 }

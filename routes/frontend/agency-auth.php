@@ -34,6 +34,12 @@ Route::middleware(EnsureClientOnOwnDomain::class)->prefix('client')->group(funct
     Route::post('applications/{uid}/documents/{document}/upload', [ClientPortalController::class, 'uploadApplicationDocument'])->whereNumber('document')->name('client.applications.documents.upload');
     Route::get('applications/{uid}/documents/{document}/file', [ClientPortalController::class, 'applicationDocumentFile'])->whereNumber('document')->name('client.applications.documents.file');
     Route::get('applications/{uid}/final-documents/{document}/file', [ClientPortalController::class, 'applicationFinalDocumentFile'])->whereNumber('document')->name('client.applications.final.file');
+    // Conversation on a booking: the client talks with its agency
+    Route::get('bookings/{uid}/messages', [\App\Http\Controllers\BookingMessageController::class, 'clientIndex'])->name('client.bookings.messages');
+    Route::post('bookings/{uid}/messages', [\App\Http\Controllers\BookingMessageController::class, 'clientStore'])->name('client.bookings.messages.store');
+    Route::post('bookings/{uid}/messages/{message}', [\App\Http\Controllers\BookingMessageController::class, 'clientUpdate'])->whereNumber('message')->name('client.bookings.messages.update');
+    Route::delete('bookings/{uid}/messages/{message}', [\App\Http\Controllers\BookingMessageController::class, 'clientDestroy'])->whereNumber('message')->name('client.bookings.messages.destroy');
+    Route::get('bookings/{uid}/messages/{message}/file', [\App\Http\Controllers\BookingMessageController::class, 'clientFile'])->whereNumber('message')->name('client.bookings.messages.file');
     Route::get('invoices', [ClientPortalController::class, 'invoices'])->name('client.invoices');
     // My Documents: the documents the agency received from the client, and returned
     Route::get('documents', [ClientPortalController::class, 'documents'])->name('client.documents');

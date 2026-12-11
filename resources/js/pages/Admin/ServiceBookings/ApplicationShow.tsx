@@ -9,6 +9,7 @@ import ProcessingTab from '@/components/visa/ProcessingTab';
 import FinalDocumentsTab, { type FinalDocumentItem } from '@/components/visa/FinalDocumentsTab';
 import AssignedFormsTab, { type AssignedPdfForm } from '@/components/visa/AssignedFormsTab';
 import B2bInvoiceTab, { type B2bData } from '@/components/visa/B2bInvoiceTab';
+import BookingConversation from '@/components/BookingConversation';
 import { statusBadge, statusLabel } from './Index';
 
 interface Props {
@@ -504,6 +505,13 @@ export function ApplicationView({ portal }: { portal: ApplicationPortal }) {
                         baseUrl={baseUrl}
                         // Share a filled form (the visa's assigned PDF forms)
                         forms={pdfForms ?? []}
+                    />
+                ) : activeTab === 'conversation' ? (
+                    /* The booking's conversation (agency, superadmin and client) */
+                    <BookingConversation
+                        baseUrl={isClient ? `/client/bookings/${booking.uid}/messages` : `/admin/service-bookings/${booking.uid}/messages`}
+                        bookingUid={booking.uid}
+                        title={`Conversation · ${booking.invoice_number}`}
                     />
                 ) : activeTab === 'b2b' && props.b2b ? (
                     <B2bInvoiceTab applicationUid={application.uid} data={props.b2b} />

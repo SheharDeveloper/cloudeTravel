@@ -21,6 +21,12 @@ Route::post('invoices/{uid}/confirm-paper', [\App\Http\Controllers\Admin\Invoice
 Route::get('service-bookings', [ServiceBookingController::class, 'index'])->name('admin.service-bookings.index');
 Route::get('service-bookings/{uid}', [ServiceBookingController::class, 'show'])->name('admin.service-bookings.show');
 Route::get('service-bookings/{uid}/invoice', [ServiceBookingController::class, 'invoice'])->name('admin.service-bookings.invoice');
+// Conversation on a booking (any service): the agency, the superadmin and the client
+Route::get('service-bookings/{uid}/messages', [\App\Http\Controllers\BookingMessageController::class, 'index'])->name('admin.service-bookings.messages');
+Route::post('service-bookings/{uid}/messages', [\App\Http\Controllers\BookingMessageController::class, 'store'])->name('admin.service-bookings.messages.store');
+Route::post('service-bookings/{uid}/messages/{message}', [\App\Http\Controllers\BookingMessageController::class, 'update'])->whereNumber('message')->name('admin.service-bookings.messages.update');
+Route::delete('service-bookings/{uid}/messages/{message}', [\App\Http\Controllers\BookingMessageController::class, 'destroy'])->whereNumber('message')->name('admin.service-bookings.messages.destroy');
+Route::get('service-bookings/{uid}/messages/{message}/file', [\App\Http\Controllers\BookingMessageController::class, 'file'])->whereNumber('message')->name('admin.service-bookings.messages.file');
 // Superadmin: applications agencies have sent to the admin
 Route::get('agency-applications', [ServiceBookingController::class, 'agencyApplications'])->name('admin.agency-applications.index');
 Route::get('visa-applications/{uid}', [ServiceBookingController::class, 'showApplication'])->name('admin.visa-applications.show');

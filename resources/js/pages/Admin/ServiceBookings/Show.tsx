@@ -3,6 +3,7 @@ import { Head, router, usePage } from '@inertiajs/react';
 import toast, { Toaster } from 'react-hot-toast';
 import { ProtectedRoute } from '@/lib/ProtectedRoute';
 import RichTextEditor from '@/components/RichTextEditor';
+import BookingConversation from '@/components/BookingConversation';
 import { formatDate, statusBadge, statusLabel } from './Index';
 
 const REMARK_MAX = 500;
@@ -349,6 +350,11 @@ export default function ServiceBookingShow() {
                         </div>
                     )}
                 </div>
+            </div>
+
+            {/* Conversation on this booking (any service): the agency, the superadmin and the client */}
+            <div className="mt-4">
+                <BookingConversation baseUrl={`/admin/service-bookings/${booking.uid}/messages`} bookingUid={booking.uid} title={`Conversation · ${booking.invoice_number}`} />
             </div>
 
             {remarkOpen && (
