@@ -100,8 +100,7 @@ Route::middleware(['web', 'auth:web,agency'])->group(function () {
     // Special Offer resource routes (create, update, delete)
     Route::resource('special-offers', SpecialOfferController::class)->except(['index', 'show']);
 
-    // Hero Image resource routes (create, update, delete)
-    Route::resource('hero-images', HeroImageController::class)->except(['index', 'show']);
+    // Hero images are managed from the admin page (Inertia: /admin/hero-image)
 
     // Testimonials resource routes (create, update, delete)
     Route::resource('testimonials', TestimonialController::class)->except(['index', 'show']);

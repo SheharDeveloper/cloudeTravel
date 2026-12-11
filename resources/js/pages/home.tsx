@@ -199,12 +199,20 @@ export default function Home({ isreviewEnabled, documents: propsDocuments, featu
         if (heroImages.length > 1) {
             heroAutoPlayTimerRef.current = setInterval(() => {
                 setCurrentHeroIndex((prev) => (prev === heroImages.length - 1 ? 0 : prev + 1));
-            }, 8000); // Auto-play every 8 seconds
+            }, 6000); // Auto-play every 6 seconds
         }
     };
 
     const stopHeroAutoPlay = () => {
         if (heroAutoPlayTimerRef.current) clearInterval(heroAutoPlayTimerRef.current);
+    };
+
+    // Hero slider: go to a slide (wraps around) and restart the auto-play from there
+    const heroTouchX = useRef<number | null>(null);
+    const goToHero = (index: number) => {
+        if (heroImages.length === 0) return;
+        setCurrentHeroIndex(((index % heroImages.length) + heroImages.length) % heroImages.length);
+        startHeroAutoPlay();
     };
 
     const startTestimonialAutoPlay = () => {
@@ -272,6 +280,78 @@ export default function Home({ isreviewEnabled, documents: propsDocuments, featu
             <style>{`
                 @keyframes heroSpin {
                     to { transform: rotate(360deg); }
+                }
+
+                /* Hero slider: stacked slides, cross-fade with a slow zoom */
+                .hero-slide {
+                    position: absolute;
+                    inset: 0;
+                    width: 100%;
+                    height: 100% !important;
+                    max-width: none !important;
+                    object-fit: cover;
+                    object-position: center;
+                    opacity: 0;
+                    transform: scale(1.06);
+                    transition: opacity 1s ease-in-out, transform 7s ease-out;
+                    z-index: 0;
+                }
+                .hero-slide.is-active {
+                    opacity: 1;
+                    transform: scale(1);
+                }
+                .hero-caption {
+                    animation: heroCaptionIn .8s ease both;
+                }
+                @keyframes heroCaptionIn {
+                    from { opacity: 0; transform: translateY(12px); }
+                    to { opacity: 1; transform: translateY(0); }
+                }
+                .hero-arrow {
+                    position: absolute;
+                    top: 130px;
+                    transform: translateY(-50%);
+                    z-index: 3;
+                    width: 44px;
+                    height: 44px;
+                    border-radius: 50%;
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    color: #fff;
+                    background: rgba(255,255,255,.18);
+                    border: 1px solid rgba(255,255,255,.35);
+                    backdrop-filter: blur(4px);
+                    cursor: pointer;
+                    transition: background .25s ease;
+                    user-select: none;
+                }
+                .hero-arrow:hover { background: rgba(255,255,255,.35); }
+                .hero-arrow-left { left: 24px; }
+                .hero-arrow-right { right: 24px; }
+                .hero-dots {
+                    display: flex;
+                    gap: 8px;
+                    justify-content: center;
+                    margin-top: 14px;
+                }
+                .hero-dot {
+                    width: 9px;
+                    height: 9px;
+                    border-radius: 999px;
+                    background: rgba(255,255,255,.5);
+                    cursor: pointer;
+                    transition: width .3s ease, background .3s ease;
+                }
+                .hero-dot.is-active {
+                    width: 26px;
+                    background: #fff;
+                }
+                @media (max-width: 768px) {
+                    .hero-arrow { width: 32px; height: 32px; top: 50%; font-size: 12px; }
+                    .hero-arrow-left { left: 8px; }
+                    .hero-arrow-right { right: 8px; }
+                    .hero-dots { margin-top: 8px; }
                 }
 
                 * {
@@ -571,31 +651,44 @@ export default function Home({ isreviewEnabled, documents: propsDocuments, featu
             {/* HERO SECTION — always rendered so the search form below still
                 has a banner to overlap; agencies with no hero images of
                 their own get a plain gradient instead of a photo. */}
-            <div className="hero-section" style={{
-                position: 'relative',
-                minHeight: '280px',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'flex-start',
-                textAlign: 'center',
-                overflow: 'hidden',
-                ...(heroImages.length > 0
-                    ? { backgroundImage: `url(${heroImages[currentHeroIndex]?.image_url})`, backgroundSize: 'cover', backgroundPosition: 'center', transition: 'background-image 0.5s ease-in-out' }
-                    : { background: 'linear-gradient(135deg, #0a2647 0%, #0499ff 100%)' }),
-                marginBottom: '50px',
-                paddingTop: '40px',
-            }}>
+            <div
+                className="hero-section"
+                onMouseEnter={stopHeroAutoPlay}
+                onMouseLeave={startHeroAutoPlay}
+                onTouchStart={(e) => { heroTouchX.current = e.touches[0].clientX; }}
+                onTouchEnd={(e) => {
+                    if (heroTouchX.current === null) return;
+                    const dx = e.changedTouches[0].clientX - heroTouchX.current;
+                    heroTouchX.current = null;
+                    if (Math.abs(dx) > 40) goToHero(currentHeroIndex + (dx < 0 ? 1 : -1));
+                }}
+                style={{
+                    position: 'relative',
+                    minHeight: '440px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'flex-start',
+                    textAlign: 'center',
+                    overflow: 'hidden',
+                    background: 'linear-gradient(135deg, #0a2647 0%, #0499ff 100%)',
+                    marginBottom: '50px',
+                    paddingTop: '40px',
+                }}
+            >
                 {heroImages.length > 0 && (
                     <>
-                        {/* Hidden image to track loading */}
-                        {heroImageLoading && (
+                        {/* Slider: every slide stacked, the current one faded in (full-resolution images, cover) */}
+                        {heroImages.map((img, i) => (
                             <img
-                                src={heroImages[currentHeroIndex]?.image_url}
-                                style={{ display: 'none' }}
-                                alt="hero"
+                                key={img.id ?? i}
+                                src={img.image_url}
+                                alt={img.title || 'hero'}
+                                className={`hero-slide ${i === currentHeroIndex ? 'is-active' : ''}`}
+                                loading={i === 0 ? 'eager' : 'lazy'}
+                                decoding="async"
                             />
-                        )}
+                        ))}
 
                         {/* Small Loading Popup - Inside Website with Blurred Background */}
                         {heroImageLoading && (
@@ -665,17 +758,41 @@ export default function Home({ isreviewEnabled, documents: propsDocuments, featu
                             </>
                         )}
 
-                        <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to bottom, rgba(0,20,60,.6) 0%, rgba(0,20,60,.3) 60%, rgba(0,20,60,.7) 100%)' }}></div>
+                        <div style={{ position: 'absolute', inset: 0, zIndex: 1, background: 'linear-gradient(to bottom, rgba(0,20,60,.55) 0%, rgba(0,20,60,.2) 45%, rgba(0,20,60,.65) 100%)' }}></div>
+
+                        {/* Arrows and dots (divs, not buttons: the page's button styles would stretch them on mobile) */}
+                        {heroImages.length > 1 && (
+                            <>
+                                <div role="button" aria-label="Previous slide" className="hero-arrow hero-arrow-left" onClick={() => goToHero(currentHeroIndex - 1)}>
+                                    <i className="fa-solid fa-chevron-left"></i>
+                                </div>
+                                <div role="button" aria-label="Next slide" className="hero-arrow hero-arrow-right" onClick={() => goToHero(currentHeroIndex + 1)}>
+                                    <i className="fa-solid fa-chevron-right"></i>
+                                </div>
+                            </>
+                        )}
                     </>
                 )}
-                <div style={{ position: 'relative', zIndex: 2, padding: '0 20px' }}>
-                    <h3 className="hero-title" style={{ fontFamily: "'Playfair Display', serif", fontSize: '28px', fontWeight: 700, color: '#ffffff', marginBottom: '5px', textShadow: '0 2px 12px rgba(0,0,0,.5)', transition: 'opacity 0.5s ease-in-out' }}>
+                <div key={currentHeroIndex} className="hero-caption" style={{ position: 'relative', zIndex: 2, padding: '0 20px' }}>
+                    <h3 className="hero-title" style={{ fontFamily: "'Playfair Display', serif", fontSize: '30px', fontWeight: 700, color: '#ffffff', marginBottom: '5px', textShadow: '0 2px 12px rgba(0,0,0,.5)' }}>
                         {heroImages[currentHeroIndex]?.title || 'Discover the World with CloudTravel'}
                     </h3>
-                    <p className="hero-subtitle" style={{ color: '#ffffff', fontSize: '12px', marginBottom: '0px', lineHeight: 1.6, transition: 'opacity 0.5s ease-in-out' }}>
+                    <p className="hero-subtitle" style={{ color: '#ffffff', fontSize: '13px', marginBottom: '0px', lineHeight: 1.6, textShadow: '0 1px 6px rgba(0,0,0,.5)' }}>
                         {heroImages[currentHeroIndex]?.subtitle || 'Book flights, hotels, and visas seamlessly in one platform.'}
                     </p>
-                    {/* Removed inline buttons - using tabbed interface below */}
+                    {heroImages.length > 1 && (
+                        <div className="hero-dots">
+                            {heroImages.map((img, i) => (
+                                <span
+                                    key={img.id ?? i}
+                                    role="button"
+                                    aria-label={`Slide ${i + 1}`}
+                                    className={`hero-dot ${i === currentHeroIndex ? 'is-active' : ''}`}
+                                    onClick={() => goToHero(i)}
+                                />
+                            ))}
+                        </div>
+                    )}
                 </div>
             </div>
 
