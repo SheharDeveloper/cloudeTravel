@@ -97,18 +97,19 @@ const getSuperadminMenuItems = (companyName: string): MenuItem[] => [
 
     { type: 'title', label: 'WEBSITE' },
 
-    {
-        type: 'dropdown',
-        icon: 'fa-solid fa-home',
-        label: 'Home',
-        children: [
-            { label: 'Special Offer', href: '/admin/special-offer' },
-            { label: 'Hero Images', href: '/admin/hero-image' },
-            { label: 'Testimonials', href: '/admin/testimonial' },
-        ],
-    },
+    // Hidden for the superadmin for now (the website settings are on the agency side)
+    // {
+    //     type: 'dropdown',
+    //     icon: 'fa-solid fa-home',
+    //     label: 'Home',
+    //     children: [
+    //         { label: 'Special Offer', href: '/admin/special-offer' },
+    //         { label: 'Hero Images', href: '/admin/hero-image' },
+    //         { label: 'Testimonials', href: '/admin/testimonial' },
+    //     ],
+    // },
 
-    { type: 'link', icon: 'fa-solid fa-phone', label: 'Contact Info', href: '/admin/contact-info' },
+    // { type: 'link', icon: 'fa-solid fa-phone', label: 'Contact Info', href: '/admin/contact-info' },
    { type: 'link', icon: 'fa-solid fa-gift', label: 'Package Management', href: '/admin/packages', permission: 'package.view' },
     { type: 'link', icon: 'fa-solid fa-concierge-bell', label: 'Service Management', href: '/admin/services', permission: 'service.view' },
 
@@ -145,6 +146,21 @@ const getAgencyMenuItems = (agencyName: string, serviceItems: MenuItem[]): MenuI
     { type: 'link', icon: 'fa-solid fa-calendar-check', label: 'Bookings', href: '/admin/bookings', permission: 'booking.view' },
     { type: 'link', icon: 'fa-solid fa-file-invoice', label: 'Service Bookings', href: '/admin/service-bookings' },
     INVOICES_MENU,
+
+    // The agency's own public website: with "website.manage" (every new agency gets it)
+    { type: 'title', label: 'WEBSITE' },
+    {
+        type: 'dropdown',
+        icon: 'fa-solid fa-home',
+        label: 'Home',
+        permission: 'website.manage',
+        children: [
+            { label: 'Hero Images', href: '/admin/hero-image' },
+            { label: 'Special Offer', href: '/admin/special-offer' },
+            { label: 'Testimonials', href: '/admin/testimonial' },
+        ],
+    },
+    { type: 'link', icon: 'fa-solid fa-phone', label: 'Contact Info', href: '/admin/contact-info', permission: 'website.manage' },
 
     { type: 'title', label: 'SETTINGS' },
 

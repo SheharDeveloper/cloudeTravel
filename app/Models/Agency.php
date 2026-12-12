@@ -131,6 +131,21 @@ class Agency extends Model
         return $this->morphOne(ContactInfo::class, 'owner');
     }
 
+    /** Permissions every new agency gets: its website settings (Home, Contact Info). */
+    public const DEFAULT_PERMISSIONS = ['website.manage'];
+
+    /** Gives the agency the default permissions it doesn't have yet (those that exist). */
+    public function grantDefaultPermissions(): void
+    {
+        $names = \Spatie\Permission\Models\Permission::where('guard_name', $this->guard_name)
+            ->whereIn('name', self::DEFAULT_PERMISSIONS)
+            ->pluck('name')
+            ->diff($this->permissions()->pluck('name'));
+        if ($names->isNotEmpty()) {
+            $this->givePermissionTo($names->all());
+        }
+    }
+
     protected static function booted(): void
     {
         static::creating(function ($agency) {
@@ -138,5 +153,8 @@ class Agency extends Model
                 $agency->uid = Str::uuid();
             }
         });
+
+        // A new agency can manage its website settings straight away
+        static::created(fn (Agency $agency) => $agency->grantDefaultPermissions());
     }
 }
