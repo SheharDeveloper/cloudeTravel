@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { router } from '@inertiajs/react';
 import toast from 'react-hot-toast';
 import DatePicker from './DatePicker';
@@ -23,7 +23,12 @@ interface Hotel {
     location: string;
     address: string;
     startDate: string;
+    // How many rooms are booked at this hotel
+    rooms: string;
 }
+
+// Inputs fill their grid cell and never push past it
+const CELL_INPUT: React.CSSProperties = { width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '8px 10px', border: '1px solid #e5e7eb', borderRadius: '8px', fontSize: '13px' };
 
 interface Flight {
     id: string;
@@ -38,7 +43,63 @@ interface Flight {
     visaType: string;
     country: string;
     journeyType: 'outbound' | 'inbound';
+    // Round trip: the outbound and inbound flights of one pair share this
+    pairId?: string;
 }
+
+type TripType = 'one_way' | 'round_trip';
+
+const newFlight = (journeyType: 'outbound' | 'inbound', pairId?: string): Flight => ({
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    airline: '',
+    flightNumber: '',
+    route: '',
+    departure: '',
+    arrival: '',
+    duration: '',
+    cabin: '',
+    price: '',
+    visaType: '',
+    country: '',
+    journeyType,
+    pairId,
+});
+
+/** Round trip: each outbound flight with the inbound flight of its pair. */
+const pairFlights = (flights: Flight[]): { pairId: string; outbound?: Flight; inbound?: Flight }[] => {
+    const pairs = new Map<string, { pairId: string; outbound?: Flight; inbound?: Flight }>();
+    flights.forEach((f) => {
+        const key = f.pairId ?? f.id;
+        const pair = pairs.get(key) ?? { pairId: key };
+        pair[f.journeyType] = f;
+        pairs.set(key, pair);
+    });
+    return [...pairs.values()];
+};
+
+/**
+ * Quotes saved before One Way / Round Trip have no pairs: the n-th outbound
+ * flight is paired with the n-th inbound one.
+ */
+const withPairs = (flights: Flight[]): Flight[] => {
+    if (flights.every((f) => f.pairId)) return flights;
+    const outbound = flights.filter((f) => f.journeyType === 'outbound');
+    const inbound = flights.filter((f) => f.journeyType === 'inbound');
+    const count = Math.max(outbound.length, inbound.length);
+    const paired: Flight[] = [];
+    for (let i = 0; i < count; i++) {
+        const pairId = `pair-${i}-${Date.now()}`;
+        // A round trip has one price (kept on the outbound flight): both old prices added together
+        const price = (parseFloat(outbound[i]?.price ?? '') || 0) + (parseFloat(inbound[i]?.price ?? '') || 0);
+        const priceText = outbound[i]?.price || inbound[i]?.price ? String(price) : '';
+        paired.push(outbound[i] ? { ...outbound[i], pairId, price: priceText } : { ...newFlight('outbound', pairId), price: priceText });
+        paired.push(inbound[i] ? { ...inbound[i], pairId, price: '' } : newFlight('inbound', pairId));
+    }
+    return paired;
+};
+
+/** Where a flight lands: "Heathrow, United Kingdom" from "Delhi, India → Heathrow, United Kingdom". */
+const arrivalOf = (route: string): string => (route.split('→')[1] ?? '').trim();
 
 interface Visa {
     id: string;
@@ -88,10 +149,17 @@ export default function TravelQuoteFormWizard({
         include_logo: false,
         discount: 0,
         tax: 0,
+        // What the customer's preview shows of the price
+        show_only_total: false,
+        show_discount: true,
+        show_tax: true,
+        // A package price typed in by hand; empty = the sum of the items
+        manual_price: '',
     });
 
     const [hotels, setHotels] = useState<Hotel[]>([]);
     const [flights, setFlights] = useState<Flight[]>([]);
+    const [tripType, setTripType] = useState<TripType>('one_way');
     const [visas, setVisas] = useState<Visa[]>([]);
     const [transports, setTransports] = useState<Transport[]>([]);
     const [images, setImages] = useState<File[]>([]);
@@ -131,8 +199,13 @@ export default function TravelQuoteFormWizard({
                 infants: initialData.infants || 0,
                 include_terms: !!initialData.include_terms,
                 include_logo: !!initialData.include_logo,
-                discount: initialData.discount || 0,
-                tax: initialData.tax || 0,
+                // Discount and tax are kept in the saved price summary
+                discount: Number(initialData.price_summary?.discount ?? initialData.discount) || 0,
+                tax: Number(initialData.price_summary?.tax_percent ?? initialData.tax) || 0,
+                show_only_total: !!initialData.price_summary?.show_only_total,
+                show_discount: initialData.price_summary?.show_discount ?? true,
+                show_tax: initialData.price_summary?.show_tax ?? true,
+                manual_price: initialData.price_summary?.manual_price != null ? String(initialData.price_summary.manual_price) : '',
             });
 
             if (initialData.hotel_details) {
@@ -145,12 +218,13 @@ export default function TravelQuoteFormWizard({
                     description: h.description || '',
                     location: h.location || '',
                     address: h.address || '',
-                    startDate: h.startDate || ''
+                    startDate: h.startDate || '',
+                    rooms: h.rooms ? String(h.rooms) : ''
                 })));
             }
 
             if (initialData.flight_details) {
-                setFlights(initialData.flight_details.map((f: any) => ({
+                const loaded: Flight[] = initialData.flight_details.map((f: any) => ({
                     id: Math.random().toString(),
                     airline: f.airline || '',
                     flightNumber: f.flightNumber || '',
@@ -162,8 +236,13 @@ export default function TravelQuoteFormWizard({
                     price: f.price || '',
                     visaType: f.visaType || '',
                     country: f.country || '',
-                    journeyType: f.journeyType || 'outbound'
-                })));
+                    journeyType: f.journeyType || 'outbound',
+                    pairId: f.pairId || undefined
+                }));
+                // Any inbound flight: the quote is a round trip
+                const roundTrip = loaded.some((f) => f.journeyType === 'inbound');
+                setTripType(roundTrip ? 'round_trip' : 'one_way');
+                setFlights(roundTrip ? withPairs(loaded) : loaded);
             }
 
             if (initialData.visa_details) {
@@ -212,9 +291,14 @@ export default function TravelQuoteFormWizard({
                 include_logo: false,
                 discount: 0,
                 tax: 0,
+                show_only_total: false,
+                show_discount: true,
+                show_tax: true,
+                manual_price: '',
             });
             setHotels([]);
             setFlights([]);
+            setTripType('one_way');
             setVisas([]);
             setTransports([]);
             setImages([]);
@@ -231,7 +315,10 @@ export default function TravelQuoteFormWizard({
         return total;
     };
 
-    const baseTotal = calculateTotal();
+    // The items' own sum, unless a manual package price was entered
+    const calculatedTotal = calculateTotal();
+    const hasManualPrice = formData.manual_price !== '' && !isNaN(parseFloat(formData.manual_price));
+    const baseTotal = hasManualPrice ? parseFloat(formData.manual_price) : calculatedTotal;
     const totalTravelers = Number(formData.adults || 1) + Number(formData.children || 0) + Number(formData.infants || 0);
     const priceBeforeTax = formData.per_person_pricing ? baseTotal * totalTravelers : baseTotal;
     const taxAmount = (priceBeforeTax * (formData.tax / 100)) || 0;
@@ -305,7 +392,8 @@ export default function TravelQuoteFormWizard({
             description: '',
             location: '',
             address: '',
-            startDate: ''
+            startDate: '',
+            rooms: ''
         }]);
     };
 
@@ -317,29 +405,73 @@ export default function TravelQuoteFormWizard({
         setHotels(hotels.filter(h => h.id !== id));
     };
 
+    // One Way: single (outbound) flights. Round Trip: an outbound + inbound pair each time.
     const addFlight = () => {
-        setFlights([...flights, {
-            id: Date.now().toString(),
-            airline: '',
-            flightNumber: '',
-            route: '',
-            departure: '',
-            arrival: '',
-            duration: '',
-            cabin: '',
-            price: '',
-            visaType: '',
-            country: '',
-            journeyType: 'outbound'
-        }]);
+        if (tripType === 'round_trip') {
+            const pairId = `pair-${Date.now()}`;
+            setFlights([...flights, newFlight('outbound', pairId), newFlight('inbound', pairId)]);
+        } else {
+            setFlights([...flights, newFlight('outbound')]);
+        }
     };
 
     const updateFlight = (id: string, field: string, value: string) => {
         setFlights(flights.map(f => f.id === id ? { ...f, [field]: value } : f));
     };
 
+    // Round trip: deleting removes the whole pair
     const removeFlight = (id: string) => {
-        setFlights(flights.filter(f => f.id !== id));
+        const flight = flights.find((f) => f.id === id);
+        setFlights(tripType === 'round_trip' && flight?.pairId
+            ? flights.filter((f) => f.pairId !== flight.pairId)
+            : flights.filter((f) => f.id !== id));
+    };
+
+    // One flight's fields (the same for one way, outbound and inbound); a round trip's price is shown once, for the pair
+    const renderFlightFields = (flight: Flight, showPrice = true) => (
+        // minmax(0, 1fr): columns may shrink, so the fields stay inside a half-width (round trip) box
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: '12px' }}>
+            <input type="text" placeholder="Airline" value={flight.airline} onChange={(e) => updateFlight(flight.id, 'airline', e.target.value)} style={CELL_INPUT} />
+            <input type="text" placeholder="Flight Number" value={flight.flightNumber} onChange={(e) => updateFlight(flight.id, 'flightNumber', e.target.value)} style={CELL_INPUT} />
+            <div style={{ gridColumn: '1 / -1', minWidth: 0 }}>
+                <RouteSelector
+                    value={flight.route}
+                    onChange={(route) => updateFlight(flight.id, 'route', route)}
+                />
+            </div>
+            <input type="time" placeholder="Departure Time" title="Departure time" value={flight.departure} onChange={(e) => updateFlight(flight.id, 'departure', e.target.value)} style={CELL_INPUT} />
+            <input type="time" placeholder="Arrival Time" title="Arrival time" value={flight.arrival} onChange={(e) => updateFlight(flight.id, 'arrival', e.target.value)} style={CELL_INPUT} />
+            {showPrice && (
+                <input type="number" placeholder="Price" value={flight.price} onChange={(e) => updateFlight(flight.id, 'price', e.target.value)} style={{ ...CELL_INPUT, gridColumn: '1 / -1' }} />
+            )}
+        </div>
+    );
+
+    // Transport airport suggestions: the airports the flights land at, plus where return flights leave from
+    const arrivalAirports = [...new Set([
+        ...flights.map((f) => arrivalOf(f.route)),
+        ...flights.filter((f) => f.journeyType === 'inbound').map((f) => (f.route.split('→')[0] ?? '').trim()),
+    ].filter(Boolean))];
+    // Transport drop-off suggestions: the quote's hotels, with their city ("Hotel Name, City")
+    const hotelNames = [...new Set(hotels
+        .filter((h) => (h.name || h.displayName).trim() !== '')
+        .map((h) => [(h.name || h.displayName).trim(), h.location.trim()].filter(Boolean).join(', ')))];
+
+    const changeTripType = (next: TripType) => {
+        if (next === tripType) return;
+        if (next === 'one_way') {
+            // Only the outbound flights stay
+            const inboundWithData = flights.some((f) => f.journeyType === 'inbound' && (f.airline || f.flightNumber || f.route || f.price));
+            if (inboundWithData && !window.confirm('Switching to One Way removes the inbound (return) flights. Continue?')) return;
+            setFlights(flights.filter((f) => f.journeyType === 'outbound').map((f) => ({ ...f, pairId: undefined })));
+        } else {
+            // Every flight gets a return flight to fill in
+            setFlights(flights.flatMap((f) => {
+                const pairId = `pair-${f.id}`;
+                return [{ ...f, journeyType: 'outbound' as const, pairId }, newFlight('inbound', pairId)];
+            }));
+        }
+        setTripType(next);
     };
 
     const addVisa = () => {
@@ -393,10 +525,17 @@ export default function TravelQuoteFormWizard({
         }
     };
 
+    // "Next": a short loader over the step, then the next step from its top
+    const [stepLoading, setStepLoading] = useState(false);
+    const contentRef = useRef<HTMLDivElement>(null);
     const handleNext = () => {
-        if (validateStep(currentStep)) {
-            setCurrentStep(currentStep + 1);
-        }
+        if (stepLoading || !validateStep(currentStep)) return;
+        contentRef.current?.scrollTo({ top: 0 });
+        setStepLoading(true);
+        window.setTimeout(() => {
+            setCurrentStep((step) => step + 1);
+            setStepLoading(false);
+        }, 500);
     };
 
     const handlePrevious = () => {
@@ -432,7 +571,13 @@ export default function TravelQuoteFormWizard({
                 discount: formData.discount,
                 tax_percent: formData.tax,
                 tax_amount: taxAmount.toFixed(2),
-                final_total: finalTotal.toFixed(2)
+                final_total: finalTotal.toFixed(2),
+                // What the preview shows: only the total, and/or the discount and tax lines
+                show_only_total: formData.show_only_total,
+                show_discount: formData.show_discount,
+                show_tax: formData.show_tax,
+                // The hand-entered package price (null = calculated from the items)
+                manual_price: hasManualPrice ? parseFloat(formData.manual_price) : null
             };
             formDataToSubmit.append('price_summary', JSON.stringify(priceSummary));
             formDataToSubmit.append('total_price', finalTotal.toString());
@@ -445,7 +590,8 @@ export default function TravelQuoteFormWizard({
                     price: h.price,
                     location: h.location,
                     address: h.address,
-                    description: h.description
+                    description: h.description,
+                    rooms: Number(h.rooms) || null
                 }))));
             }
 
@@ -457,7 +603,8 @@ export default function TravelQuoteFormWizard({
                     departure: f.departure,
                     arrival: f.arrival,
                     price: f.price,
-                    journeyType: f.journeyType
+                    journeyType: f.journeyType,
+                    ...(tripType === 'round_trip' && f.pairId ? { pairId: f.pairId } : {})
                 }))));
             }
 
@@ -656,15 +803,45 @@ export default function TravelQuoteFormWizard({
                     </div>
 
                     {/* Content Area */}
-                    <div style={{
+                    <div ref={contentRef} style={{
                         flex: 1,
-                        overflowY: 'auto',
+                        overflowY: stepLoading ? 'hidden' : 'auto',
                         overflowX: 'hidden',
                         padding: '32px',
                         background: '#f8fafc',
                         position: 'relative',
                         zIndex: 1
                     }}>
+                        {/* Loader while moving to the next step */}
+                        {stepLoading && (
+                            <div
+                                role="status"
+                                aria-live="polite"
+                                style={{
+                                    position: 'absolute',
+                                    inset: 0,
+                                    zIndex: 5,
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    gap: '12px',
+                                    background: 'rgba(248, 250, 252, 0.85)',
+                                }}
+                            >
+                                <span style={{
+                                    width: '40px',
+                                    height: '40px',
+                                    border: '4px solid #ddd6fe',
+                                    borderTopColor: '#6d28d9',
+                                    borderRadius: '50%',
+                                    animation: 'spin 0.8s linear infinite',
+                                }}></span>
+                                <span style={{ fontSize: '14px', fontWeight: 600, color: '#6d28d9' }}>
+                                    Loading {steps.find((s) => s.num === currentStep + 1)?.label ?? 'next step'}…
+                                </span>
+                            </div>
+                        )}
                         {/* Step 1: Basic Information */}
                         {currentStep === 1 && (
                             <div style={{ animation: 'fadeIn 0.3s ease' }}>
@@ -769,30 +946,7 @@ export default function TravelQuoteFormWizard({
                                             <option value="Yes with breakfast">Yes with breakfast</option>
                                             <option value="Yes with lunch">Yes with lunch</option>
                                             <option value="Yes with dinner">Yes with dinner</option>
-                                        </select>
-                                    </div>
-
-                                    <div>
-                                        <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#374151', marginBottom: '8px' }}>All Inclusive</label>
-                                        <select
-                                            name="all_inclusive"
-                                            value={formData.all_inclusive}
-                                            onChange={handleFormChange}
-                                            style={{
-                                                width: '100%',
-                                                padding: '11px 12px',
-                                                border: '2px solid #e5e7eb',
-                                                borderRadius: '10px',
-                                                fontSize: '14px',
-                                                fontFamily: 'inherit'
-                                            }}
-                                        >
-                                            <option value="">Select option</option>
-                                            <option value="Yes">Yes</option>
-                                            <option value="No">No</option>
-                                            <option value="Yes with activities">Yes with activities</option>
-                                            <option value="Yes with transfers">Yes with transfers</option>
-                                            <option value="Yes with everything">Yes with everything</option>
+                                            <option value="All Inclusive">All Inclusive</option>
                                         </select>
                                     </div>
                                 </div>
@@ -855,6 +1009,8 @@ export default function TravelQuoteFormWizard({
                                                         placeholder="Select Country"
                                                     />
                                                     <input type="text" placeholder="Location/City" value={hotel.location} onChange={(e) => updateHotel(hotel.id, 'location', e.target.value)} style={{ padding: '8px 10px', border: '1px solid #e5e7eb', borderRadius: '8px', fontSize: '13px' }} />
+                                                    {/* How many rooms are booked at this hotel */}
+                                                    <input type="number" min="1" placeholder="Total Rooms" value={hotel.rooms} onChange={(e) => updateHotel(hotel.id, 'rooms', e.target.value)} style={CELL_INPUT} />
                                                 </div>
                                                 <textarea placeholder="Description" value={hotel.description} onChange={(e) => updateHotel(hotel.id, 'description', e.target.value)} style={{ width: '100%', padding: '8px 10px', border: '1px solid #e5e7eb', borderRadius: '8px', fontSize: '13px', fontFamily: 'inherit', minHeight: '60px', resize: 'vertical', marginBottom: '12px' }} />
                                                 <button onClick={() => removeHotel(hotel.id)} style={{ padding: '8px 10px', background: '#fee2e2', color: '#dc2626', border: 'none', borderRadius: '8px', fontSize: '13px', fontWeight: 600, cursor: 'pointer', width: '100%' }}>Delete</button>
@@ -883,8 +1039,33 @@ export default function TravelQuoteFormWizard({
                                             cursor: 'pointer'
                                         }}
                                     >
-                                        + Add Flight
+                                        {tripType === 'round_trip' ? '+ Add Round Trip' : '+ Add Flight'}
                                     </button>
+                                </div>
+
+                                {/* One Way / Round Trip */}
+                                <div style={{ display: 'flex', gap: '8px', marginBottom: '20px', background: '#f3f4f6', padding: '4px', borderRadius: '10px', maxWidth: '360px' }}>
+                                    {([['one_way', '➡️ One Way'], ['round_trip', '🔁 Round Trip']] as [TripType, string][]).map(([type, label]) => (
+                                        <button
+                                            key={type}
+                                            type="button"
+                                            onClick={() => changeTripType(type)}
+                                            style={{
+                                                flex: 1,
+                                                padding: '8px 12px',
+                                                background: tripType === type ? '#6d28d9' : 'transparent',
+                                                color: tripType === type ? '#ffffff' : '#374151',
+                                                border: 'none',
+                                                borderRadius: '8px',
+                                                fontSize: '13px',
+                                                fontWeight: 600,
+                                                cursor: 'pointer',
+                                                transition: 'all 0.2s'
+                                            }}
+                                        >
+                                            {label}
+                                        </button>
+                                    ))}
                                 </div>
 
                                 {flights.length === 0 ? (
@@ -895,69 +1076,53 @@ export default function TravelQuoteFormWizard({
                                         borderRadius: '12px',
                                         color: '#6b7280'
                                     }}>
-                                        <p style={{ margin: 0, fontSize: '14px' }}>No flights added yet. Click "Add Flight" to get started.</p>
+                                        <p style={{ margin: 0, fontSize: '14px' }}>
+                                            No flights added yet. Click "{tripType === 'round_trip' ? 'Add Round Trip' : 'Add Flight'}" to get started.
+                                        </p>
+                                    </div>
+                                ) : tripType === 'round_trip' ? (
+                                    /* Round Trip: each outbound flight next to its inbound (return) flight */
+                                    <div style={{ display: 'grid', gap: '16px' }}>
+                                        {pairFlights(flights).map((pair, index) => (
+                                            <div key={pair.pairId} style={{ background: '#ffffff', border: '1px solid #e5e7eb', borderRadius: '12px', padding: '16px' }}>
+                                                <div style={{ fontSize: '13px', fontWeight: 700, color: '#6d28d9', marginBottom: '12px' }}>🔁 Round Trip {index + 1}</div>
+                                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '16px', marginBottom: '12px' }}>
+                                                    {(['outbound', 'inbound'] as const).map((journey) => {
+                                                        const flight = pair[journey];
+                                                        return flight ? (
+                                                            <div key={journey} style={{ border: '1px solid #ede9fe', borderRadius: '10px', padding: '12px', background: '#faf8ff' }}>
+                                                                <div style={{ display: 'inline-block', padding: '4px 10px', background: '#6d28d9', color: '#ffffff', borderRadius: '6px', fontSize: '12px', fontWeight: 600, marginBottom: '10px' }}>
+                                                                    {journey === 'outbound' ? '📤 Outbound' : '📥 Inbound'}
+                                                                </div>
+                                                                {renderFlightFields(flight, false)}
+                                                            </div>
+                                                        ) : null;
+                                                    })}
+                                                </div>
+                                                {/* One price for the whole round trip */}
+                                                {pair.outbound && (
+                                                    <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#374151', marginBottom: '6px' }}>Round Trip Price</label>
+                                                )}
+                                                {pair.outbound && (
+                                                    <input
+                                                        type="number"
+                                                        placeholder="Round Trip Price"
+                                                        value={pair.outbound.price}
+                                                        onChange={(e) => updateFlight(pair.outbound!.id, 'price', e.target.value)}
+                                                        style={{ width: '100%', padding: '8px 10px', border: '1px solid #e5e7eb', borderRadius: '8px', fontSize: '13px', marginBottom: '12px', boxSizing: 'border-box' }}
+                                                    />
+                                                )}
+                                                <button onClick={() => removeFlight((pair.outbound ?? pair.inbound)!.id)} style={{ padding: '8px 10px', background: '#fee2e2', color: '#dc2626', border: 'none', borderRadius: '8px', fontSize: '13px', fontWeight: 600, cursor: 'pointer', width: '100%' }}>Delete Round Trip</button>
+                                            </div>
+                                        ))}
                                     </div>
                                 ) : (
+                                    /* One Way: one flight per card */
                                     <div style={{ display: 'grid', gap: '16px' }}>
                                         {flights.map((flight) => (
                                             <div key={flight.id} style={{ background: '#ffffff', border: '1px solid #e5e7eb', borderRadius: '12px', padding: '16px' }}>
-                                                {/* Journey Type Badge */}
-                                                <div style={{ marginBottom: '12px' }}>
-                                                    <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#374151', marginBottom: '6px' }}>Journey Type</label>
-                                                    <div style={{ display: 'flex', gap: '8px' }}>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => updateFlight(flight.id, 'journeyType', 'outbound')}
-                                                            style={{
-                                                                flex: 1,
-                                                                padding: '8px 12px',
-                                                                background: flight.journeyType === 'outbound' ? '#6d28d9' : '#f3f4f6',
-                                                                color: flight.journeyType === 'outbound' ? '#ffffff' : '#374151',
-                                                                border: 'none',
-                                                                borderRadius: '6px',
-                                                                fontSize: '12px',
-                                                                fontWeight: 600,
-                                                                cursor: 'pointer',
-                                                                transition: 'all 0.2s'
-                                                            }}
-                                                        >
-                                                            📤 Outbound
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => updateFlight(flight.id, 'journeyType', 'inbound')}
-                                                            style={{
-                                                                flex: 1,
-                                                                padding: '8px 12px',
-                                                                background: flight.journeyType === 'inbound' ? '#6d28d9' : '#f3f4f6',
-                                                                color: flight.journeyType === 'inbound' ? '#ffffff' : '#374151',
-                                                                border: 'none',
-                                                                borderRadius: '6px',
-                                                                fontSize: '12px',
-                                                                fontWeight: 600,
-                                                                cursor: 'pointer',
-                                                                transition: 'all 0.2s'
-                                                            }}
-                                                        >
-                                                            📥 Inbound
-                                                        </button>
-                                                    </div>
-                                                </div>
-
-                                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '12px' }}>
-                                                    <input type="text" placeholder="Airline" value={flight.airline} onChange={(e) => updateFlight(flight.id, 'airline', e.target.value)} style={{ padding: '8px 10px', border: '1px solid #e5e7eb', borderRadius: '8px', fontSize: '13px' }} />
-                                                    <input type="text" placeholder="Flight Number" value={flight.flightNumber} onChange={(e) => updateFlight(flight.id, 'flightNumber', e.target.value)} style={{ padding: '8px 10px', border: '1px solid #e5e7eb', borderRadius: '8px', fontSize: '13px' }} />
-                                                    <div style={{ gridColumn: '1 / -1' }}>
-                                                        <RouteSelector
-                                                            value={flight.route}
-                                                            onChange={(route) => updateFlight(flight.id, 'route', route)}
-                                                        />
-                                                    </div>
-                                                    <input type="time" placeholder="Departure Time" value={flight.departure} onChange={(e) => updateFlight(flight.id, 'departure', e.target.value)} style={{ padding: '8px 10px', border: '1px solid #e5e7eb', borderRadius: '8px', fontSize: '13px' }} />
-                                                    <input type="time" placeholder="Arrival Time" value={flight.arrival} onChange={(e) => updateFlight(flight.id, 'arrival', e.target.value)} style={{ padding: '8px 10px', border: '1px solid #e5e7eb', borderRadius: '8px', fontSize: '13px' }} />
-                                                    <input type="number" placeholder="Price" value={flight.price} onChange={(e) => updateFlight(flight.id, 'price', e.target.value)} style={{ padding: '8px 10px', border: '1px solid #e5e7eb', borderRadius: '8px', fontSize: '13px' }} />
-                                                    <button onClick={() => removeFlight(flight.id)} style={{ padding: '8px 10px', background: '#fee2e2', color: '#dc2626', border: 'none', borderRadius: '8px', fontSize: '13px', fontWeight: 600, cursor: 'pointer', gridColumn: '1 / -1' }}>Delete</button>
-                                                </div>
+                                                {renderFlightFields(flight)}
+                                                <button onClick={() => removeFlight(flight.id)} style={{ padding: '8px 10px', background: '#fee2e2', color: '#dc2626', border: 'none', borderRadius: '8px', fontSize: '13px', fontWeight: 600, cursor: 'pointer', width: '100%', marginTop: '12px' }}>Delete</button>
                                             </div>
                                         ))}
                                     </div>
@@ -1146,9 +1311,11 @@ export default function TravelQuoteFormWizard({
                                                             fontSize: '13px'
                                                         }}
                                                     />
+                                                    {/* Pickup: an airport (arrival) or a hotel (going back to the airport), or type a place */}
                                                     <input
                                                         type="text"
-                                                        placeholder="Pickup Location"
+                                                        placeholder={arrivalAirports.length || hotelNames.length ? 'Pickup Location (choose an airport or hotel)' : 'Pickup Location'}
+                                                        list={`pickup-airports-${transport.id}`}
                                                         value={transport.pickup}
                                                         onChange={(e) => updateTransport(transport.id, 'pickup', e.target.value)}
                                                         style={{
@@ -1158,9 +1325,27 @@ export default function TravelQuoteFormWizard({
                                                             fontSize: '13px'
                                                         }}
                                                     />
+                                                    <datalist id={`pickup-airports-${transport.id}`}>
+                                                        {arrivalAirports.map((airport) => (
+                                                            <option key={airport} value={airport}>✈️ Airport</option>
+                                                        ))}
+                                                        {hotelNames.map((hotel) => (
+                                                            <option key={hotel} value={hotel}>🏨 Hotel</option>
+                                                        ))}
+                                                    </datalist>
+                                                    {/* Drop-off: a hotel (from the airport) or an airport (from the hotel), or type a place */}
+                                                    <datalist id={`dropoff-hotels-${transport.id}`}>
+                                                        {hotelNames.map((hotel) => (
+                                                            <option key={hotel} value={hotel}>🏨 Hotel</option>
+                                                        ))}
+                                                        {arrivalAirports.map((airport) => (
+                                                            <option key={airport} value={airport}>✈️ Airport</option>
+                                                        ))}
+                                                    </datalist>
                                                     <input
                                                         type="text"
-                                                        placeholder="Drop-off Location"
+                                                        placeholder={arrivalAirports.length || hotelNames.length ? 'Drop-off Location (choose a hotel or airport)' : 'Drop-off Location'}
+                                                        list={`dropoff-hotels-${transport.id}`}
                                                         value={transport.dropoff}
                                                         onChange={(e) => updateTransport(transport.id, 'dropoff', e.target.value)}
                                                         style={{
@@ -1392,7 +1577,63 @@ export default function TravelQuoteFormWizard({
                                             <input type="checkbox" name="per_person_pricing" checked={formData.per_person_pricing} onChange={handleFormChange} style={{ marginRight: '8px', width: '16px', height: '16px', cursor: 'pointer' }} />
                                             <span style={{ fontSize: '13px', color: '#374151' }}>Price is Single Person</span>
                                         </label>
+
+                                        {/* What the customer's preview shows of the price */}
+                                        <div style={{ borderTop: '1px solid #f1f1f4', paddingTop: '12px', fontSize: '12px', fontWeight: 600, color: '#6b7280' }}>Price shown in the preview</div>
+                                        <label style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}>
+                                            <input type="checkbox" name="show_only_total" checked={formData.show_only_total} onChange={handleFormChange} style={{ marginRight: '8px', width: '16px', height: '16px', cursor: 'pointer' }} />
+                                            <span style={{ fontSize: '13px', color: '#374151' }}>Display Only Total <small style={{ color: '#9ca3af' }}>(no travellers / per-person breakdown)</small></span>
+                                        </label>
+                                        {/* Discount and tax lines are chosen on their own, with or without "only total" */}
+                                        <label style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}>
+                                            <input type="checkbox" name="show_discount" checked={formData.show_discount} onChange={handleFormChange} style={{ marginRight: '8px', width: '16px', height: '16px', cursor: 'pointer' }} />
+                                            <span style={{ fontSize: '13px', color: '#374151' }}>Show Discount</span>
+                                        </label>
+                                        <label style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}>
+                                            <input type="checkbox" name="show_tax" checked={formData.show_tax} onChange={handleFormChange} style={{ marginRight: '8px', width: '16px', height: '16px', cursor: 'pointer' }} />
+                                            <span style={{ fontSize: '13px', color: '#374151' }}>Show Tax</span>
+                                        </label>
                                     </div>
+                                </div>
+
+                                {/* Package price: the items' sum, or a price typed in by hand */}
+                                <div style={{
+                                    background: '#ffffff',
+                                    border: `1px solid ${hasManualPrice ? '#c4b5fd' : '#e5e7eb'}`,
+                                    borderRadius: '12px',
+                                    padding: '20px',
+                                    marginBottom: '16px'
+                                }}>
+                                    <h4 style={{ fontSize: '14px', fontWeight: 700, color: '#1f2937', marginBottom: '4px' }}>
+                                        ✏️ Package Price {formData.per_person_pricing && <small style={{ color: '#9ca3af', fontWeight: 500 }}>(per person)</small>}
+                                    </h4>
+                                    <p style={{ fontSize: '12px', color: '#6b7280', margin: '0 0 12px' }}>
+                                        Calculated from the items: <strong>{currencySymbol}{calculatedTotal.toFixed(2)}</strong>. Enter a price to use it instead — leave empty to use the calculated price.
+                                    </p>
+                                    <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                                        <input
+                                            type="number"
+                                            name="manual_price"
+                                            min="0"
+                                            step="0.01"
+                                            placeholder={calculatedTotal.toFixed(2)}
+                                            value={formData.manual_price}
+                                            onChange={handleFormChange}
+                                            style={{ flex: '1 1 200px', maxWidth: '260px', padding: '10px', border: '1px solid #e5e7eb', borderRadius: '8px', fontSize: '14px', fontWeight: 700 }}
+                                        />
+                                        {hasManualPrice && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setFormData(prev => ({ ...prev, manual_price: '' }))}
+                                                style={{ padding: '10px 14px', background: '#f3f4f6', color: '#374151', border: 'none', borderRadius: '8px', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}
+                                            >
+                                                Use calculated price
+                                            </button>
+                                        )}
+                                    </div>
+                                    {hasManualPrice && (
+                                        <small style={{ display: 'block', marginTop: '8px', color: '#6d28d9' }}>Manual price in use — discount and tax are applied to it.</small>
+                                    )}
                                 </div>
 
                                 {/* Member Selection - Display only if per_person_pricing is enabled */}
@@ -1557,6 +1798,7 @@ export default function TravelQuoteFormWizard({
                             {currentStep < totalSteps && (
                                 <button
                                     onClick={handleNext}
+                                    disabled={stepLoading}
                                     style={{
                                         padding: '10px 16px',
                                         background: 'linear-gradient(135deg, #6d28d9, #7c3aed)',
@@ -1565,10 +1807,24 @@ export default function TravelQuoteFormWizard({
                                         borderRadius: '8px',
                                         fontSize: '13px',
                                         fontWeight: 600,
-                                        cursor: 'pointer'
+                                        cursor: stepLoading ? 'wait' : 'pointer',
+                                        opacity: stepLoading ? 0.85 : 1,
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '8px'
                                     }}
                                 >
-                                    Next →
+                                    {stepLoading && (
+                                        <span style={{
+                                            width: '14px',
+                                            height: '14px',
+                                            border: '2px solid rgba(255,255,255,0.4)',
+                                            borderTopColor: '#ffffff',
+                                            borderRadius: '50%',
+                                            animation: 'spin 0.8s linear infinite',
+                                        }}></span>
+                                    )}
+                                    {stepLoading ? 'Loading…' : 'Next →'}
                                 </button>
                             )}
                             {currentStep === totalSteps && (

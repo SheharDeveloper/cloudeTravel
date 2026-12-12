@@ -20,6 +20,8 @@ createInertiaApp({
         switch (true) {
             case name === 'welcome':
             case name === 'Public/QuotePreview':
+            case name === 'Public/DocumentSign':
+            case name === 'Public/SharedApplication':
                 return null;
             case name === 'home':
             case name === 'AllOffers':
@@ -38,6 +40,7 @@ createInertiaApp({
             case name === 'TourDetail':
             case name === 'tickets':
             case name === 'visa-services':
+            case name === 'visa-requirements':
             case name === 'visas/visa-detail':
             case name === 'other-services':
             case name === 'about-us':
@@ -55,7 +58,11 @@ createInertiaApp({
             // Backend pages manage their own layout via MasterLayout
             case name === 'dashboard':
             case name === 'ProfileSettings':
+            case name === 'ProfileOverview':
+            case name === 'ProfileEditDetails':
             case name.startsWith('agency/'):
+            // The signed-in client's pages (My Profile…) draw their own header
+            case name.startsWith('Client/'):
                 return null;
             // Frontend service pages use LandingLayout
             case name.startsWith('frontend/'):

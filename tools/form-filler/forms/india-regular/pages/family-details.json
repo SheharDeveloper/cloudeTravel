@@ -1,0 +1,75 @@
+{
+  "page": "Family Details",
+  "match": { "path": "/visa/FamilyDetails" },
+  "notes": "Marital status (other than MARRIED) and spouse country of birth call a confirm() popup on change, so they fire only 'blur'. The grandparent YES is a declaration: the person selects it (manualFor).",
+  "fields": [
+    { "id": "pres_add1", "label": "Present: House No./Street", "type": "text", "data": "address.present.line1", "max": 35 },
+    { "id": "pres_add2", "label": "Present: Village/Town/City", "type": "text", "data": "address.present.line2", "max": 35 },
+    { "id": "pres_country", "label": "Present: Country", "type": "country", "data": "address.present.country" },
+    { "id": "pres_add3", "label": "Present: State/Province/District", "type": "text", "data": "address.present.state", "max": 35 },
+    { "id": "pincode", "label": "Present: Postal/Zip Code", "type": "text", "data": "address.present.postcode", "max": 15 },
+    { "id": "pres_phone", "label": "Present: Phone No.", "type": "text", "data": "address.present.phone", "max": 15 },
+    { "id": "isd_code1", "label": "Mobile ISD code", "type": "select", "data": "address.present.mobile_isd", "strip": "^\\+", "required": false },
+    { "id": "mobile", "label": "Mobile No.", "type": "text", "data": "address.present.mobile", "required": false, "max": 11 },
+
+    { "id": "perm_address1", "label": "Permanent: House No./Street", "type": "text", "max": 35,
+      "sources": [{ "when": { "data": "address.permanent_same", "truthy": true }, "data": "address.present.line1" }, { "data": "address.permanent.line1" }] },
+    { "id": "perm_address2", "label": "Permanent: Village/Town/City", "type": "text", "max": 35, "required": false,
+      "sources": [{ "when": { "data": "address.permanent_same", "truthy": true }, "data": "address.present.line2" }, { "data": "address.permanent.line2" }] },
+    { "id": "perm_address3", "label": "Permanent: State/Province/District", "type": "text", "max": 35, "required": false,
+      "sources": [{ "when": { "data": "address.permanent_same", "truthy": true }, "data": "address.present.state" }, { "data": "address.permanent.line3" }] },
+
+    { "id": "fthrname", "label": "Father's name", "type": "text", "data": "family.father.name", "max": 50 },
+    { "id": "father_nationality", "label": "Father nationality", "type": "country", "data": "family.father.nationality" },
+    { "id": "father_previous_nationality", "label": "Father previous nationality", "type": "country", "data": "family.father.previous_nationality", "required": false },
+    { "id": "father_place_of_birth", "label": "Father place of birth", "type": "text", "data": "family.father.birth_place", "max": 50 },
+    { "id": "father_country_of_birth", "label": "Father country of birth", "type": "country", "data": "family.father.birth_country" },
+
+    { "id": "mother_name", "label": "Mother's name", "type": "text", "data": "family.mother.name", "max": 50 },
+    { "id": "mother_nationality", "label": "Mother nationality", "type": "country", "data": "family.mother.nationality" },
+    { "id": "mother_previous_nationality", "label": "Mother previous nationality", "type": "country", "data": "family.mother.previous_nationality", "required": false },
+    { "id": "mother_place_of_birth", "label": "Mother place of birth", "type": "text", "data": "family.mother.birth_place", "max": 50 },
+    { "id": "mother_country_of_birth", "label": "Mother country of birth", "type": "country", "data": "family.mother.birth_country" },
+
+    { "id": "marital_status", "label": "Marital status", "type": "select", "data": "marital_status",
+      "map": { "MARRIED": "0", "SINGLE": "1", "UNMARRIED": "1", "DIVORCED": "2", "DIVORCEE": "2" },
+      "events": ["blur"], "eventsWhen": [{ "value": "0", "events": ["change", "blur"] }] },
+    { "id": "spouse_name", "label": "Spouse's name", "type": "text", "data": "family.spouse.name", "max": 50, "when": { "data": "marital_status", "eq": "MARRIED" } },
+    { "id": "spouse_nationality", "label": "Spouse nationality", "type": "country", "data": "family.spouse.nationality", "when": { "data": "marital_status", "eq": "MARRIED" } },
+    { "id": "spouse_previous_nationality", "label": "Spouse previous nationality", "type": "country", "data": "family.spouse.previous_nationality", "required": false, "when": { "data": "marital_status", "eq": "MARRIED" } },
+    { "id": "spouse_place_of_birth", "label": "Spouse place of birth", "type": "text", "data": "family.spouse.birth_place", "max": 50, "when": { "data": "marital_status", "eq": "MARRIED" } },
+    { "id": "spouse_country_of_birth", "label": "Spouse country of birth", "type": "country", "data": "family.spouse.birth_country", "events": ["blur"], "when": { "data": "marital_status", "eq": "MARRIED" } },
+
+    { "name": "appl.grandparent_flag", "label": "Grandparents Pakistan nationals?", "type": "radio", "manualFor": ["YES"],
+      "choose": [{ "when": { "data": "family.grandparent_pakistan", "truthy": true }, "value": "YES" }, { "value": "NO" }] },
+    { "id": "grandparent_details", "label": "Grandparent details", "type": "text", "data": "family.grandparent_details", "max": 50,
+      "when": { "data": "family.grandparent_pakistan", "truthy": true } },
+
+    { "id": "occupation", "label": "Present occupation", "type": "select", "data": "profession.occupation" },
+    { "id": "occupationOther", "label": "Occupation (other)", "type": "text", "data": "profession.occupation_other", "max": 30,
+      "when": { "data": "profession.occupation", "eq": "OTHERS" } },
+    { "id": "occ_flag", "label": "Occupation details of (father/mother/spouse)", "type": "select", "data": "profession.occupation_of",
+      "map": { "F": "F", "FATHER": "F", "M": "M", "MOTHER": "M", "S": "S", "SPOUSE": "S" },
+      "when": { "data": "profession.occupation", "in": ["STUDENT", "HOUSE WIFE", "MINOR"] } },
+    { "id": "empname", "label": "Employer name/business", "type": "text", "data": "profession.employer.name", "max": 50 },
+    { "id": "empdesignation", "label": "Designation", "type": "text", "data": "profession.employer.designation", "required": false, "max": 50 },
+    { "id": "empaddress", "label": "Employer address", "type": "text", "data": "profession.employer.address", "max": 50 },
+    { "id": "empphone", "label": "Employer phone", "type": "text", "data": "profession.employer.phone", "required": false, "max": 15 },
+    { "id": "previous_occupation", "label": "Past occupation", "type": "select", "data": "profession.previous_occupation", "required": false },
+    { "id": "previous_occupation_details", "label": "Past occupation (other)", "type": "text", "data": "profession.previous_occupation_other", "max": 100,
+      "when": { "data": "profession.previous_occupation", "eq": "OTHERS" } },
+
+    { "name": "appl.prev_org", "label": "Served in military/police/security?", "type": "radio",
+      "choose": [{ "when": { "data": "profession.previous_military", "truthy": true }, "value": "YES" }, { "value": "NO" }] },
+    { "id": "previous_organization", "label": "Organisation", "type": "text", "data": "profession.previous_military.organization", "max": 50, "when": { "data": "profession.previous_military", "truthy": true } },
+    { "id": "previous_designation", "label": "Designation (military)", "type": "text", "data": "profession.previous_military.designation", "max": 50, "when": { "data": "profession.previous_military", "truthy": true } },
+    { "id": "previous_rank", "label": "Rank", "type": "text", "data": "profession.previous_military.rank", "max": 50, "when": { "data": "profession.previous_military", "truthy": true } },
+    { "id": "previous_posting", "label": "Place of posting", "type": "text", "data": "profession.previous_military.posting", "max": 50, "when": { "data": "profession.previous_military", "truthy": true } }
+  ],
+  "ignore": ["pres_add3_chn", "isd_code2", "sameAddress_id"],
+  "rules": [
+    { "rule": "requires", "field": "mobile", "other": "isd_code1", "message": "Mobile number given without an ISD code." },
+    { "rule": "pattern", "field": "pres_phone", "pattern": "^[0-9+\\-\\s]+$", "message": "Phone number may only contain digits, +, - and spaces." },
+    { "rule": "pattern", "field": "mobile", "pattern": "^[0-9]+$", "message": "Mobile number may only contain digits." }
+  ]
+}

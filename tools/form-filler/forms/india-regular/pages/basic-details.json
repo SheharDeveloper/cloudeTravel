@@ -1,0 +1,55 @@
+{
+  "page": "Applicant Details",
+  "match": { "path": "/visa/BasicDetails" },
+  "fields": [
+    { "id": "surname", "label": "Surname", "type": "text", "data": "surname", "required": false, "max": 50 },
+    { "id": "givenName", "label": "Given Name/s", "type": "text", "data": "given_name", "max": 50 },
+
+    { "id": "changedSurnameCheck", "label": "Changed name?", "type": "checkbox",
+      "choose": [{ "when": { "any": [{ "data": "previous_surname", "present": true }, { "data": "previous_given_name", "present": true }] }, "value": true }, { "value": false }] },
+    { "id": "prev_surname", "label": "Previous Surname", "type": "text", "data": "previous_surname", "required": false, "max": 50,
+      "when": { "any": [{ "data": "previous_surname", "present": true }, { "data": "previous_given_name", "present": true }] } },
+    { "id": "prev_given_name", "label": "Previous Given Name", "type": "text", "data": "previous_given_name", "required": false, "max": 50,
+      "when": { "any": [{ "data": "previous_surname", "present": true }, { "data": "previous_given_name", "present": true }] } },
+
+    { "id": "gender", "label": "Gender", "type": "select", "data": "gender",
+      "map": { "M": "M", "MALE": "M", "F": "F", "FEMALE": "F", "X": "X", "TRANSGENDER": "X", "OTHER": "X" } },
+    { "id": "birth_place", "label": "Town/City of birth", "type": "text", "data": "birth_place", "max": 50 },
+    { "id": "country_birth", "label": "Country/Region of birth", "type": "country", "data": "birth_country" },
+    { "id": "nic_number", "label": "Citizenship/National Id No.", "type": "text", "data": "national_id", "default": "NA", "max": 30 },
+
+    { "id": "religion", "label": "Religion", "type": "select", "data": "religion" },
+    { "id": "religion_other", "label": "Religion (other)", "type": "text", "data": "religion_other", "max": 50,
+      "when": { "data": "religion", "eq": "OTHERS" } },
+
+    { "id": "identity_marks", "label": "Visible identification marks", "type": "text", "data": "identity_marks", "default": "NONE", "max": 50 },
+    { "id": "education", "label": "Educational Qualification", "type": "select", "data": "education" },
+
+    { "id": "nationality_by", "label": "Nationality by birth / naturalization", "type": "select", "data": "nationality_by",
+      "map": { "BY BIRTH": "BY BIRTH", "BIRTH": "BY BIRTH", "NATURALIZATION": "NATURALIZATION", "NATURALISATION": "NATURALIZATION", "NATURALIZED": "NATURALIZATION" } },
+    { "id": "prev_nationality", "label": "Previous Nationality", "type": "country", "data": "previous_nationality",
+      "when": { "data": "nationality_by", "in": ["NATURALIZATION", "NATURALISATION", "NATURALIZED"] } },
+
+    { "id": "passport_no", "label": "Passport Number", "type": "text", "data": "passport.number", "max": 14 },
+    { "id": "passport_issue_place", "label": "Place of Issue", "type": "text", "data": "passport.issue_place", "max": 50 },
+    { "id": "passport_issue_date", "label": "Date of Issue", "type": "date", "data": "passport.issue_date" },
+    { "id": "passport_expiry_date", "label": "Date of Expiry", "type": "date", "data": "passport.expiry_date" },
+
+    { "name": "appl.oth_ppt", "label": "Other passport held", "type": "radio",
+      "choose": [{ "when": { "data": "other_passport", "truthy": true }, "value": "YES" }, { "value": "NO" }] },
+    { "id": "other_ppt_country_issue", "label": "Other passport: country of issue", "type": "country", "data": "other_passport.country", "when": { "data": "other_passport", "truthy": true } },
+    { "id": "other_ppt_no", "label": "Other passport: number", "type": "text", "data": "other_passport.number", "max": 14, "when": { "data": "other_passport", "truthy": true } },
+    { "id": "other_ppt_issue_date", "label": "Other passport: date of issue", "type": "date", "data": "other_passport.issue_date", "when": { "data": "other_passport", "truthy": true } },
+    { "id": "other_ppt_issue_place", "label": "Other passport: place of issue", "type": "text", "data": "other_passport.issue_place", "max": 50, "when": { "data": "other_passport", "truthy": true } },
+    { "id": "other_ppt_nat", "label": "Other passport: nationality", "type": "country", "data": "other_passport.nationality", "when": { "data": "other_passport", "truthy": true } }
+  ],
+  "fixedChecks": [
+    { "label": "Date of Birth (from registration)", "data": "date_of_birth", "type": "date" },
+    { "label": "Nationality (from registration)", "data": "nationality", "type": "country", "optionsFrom": "country_birth" }
+  ],
+  "rules": [
+    { "rule": "after", "field": "passport_issue_date", "other": "passport_expiry_date", "message": "Passport expiry date must be after the issue date." },
+    { "rule": "notFuture", "field": "passport_issue_date", "message": "Passport issue date is in the future." },
+    { "rule": "minMonthsAhead", "field": "passport_expiry_date", "months": 6, "message": "Passport must be valid for at least 6 more months." }
+  ]
+}

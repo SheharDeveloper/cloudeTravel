@@ -1,11 +1,31 @@
 import { clearAuthToken } from '@/lib/api';
 import { useState, useRef, useEffect } from 'react';
-import { usePage } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
+import ShiftCountdown from '@/components/ShiftCountdown';
 
 export default function Navbar() {
-    const { auth, name } = usePage().props as any;
+    const { auth, name, authAgency, impersonating, isStaffSession } = usePage().props as any;
     const user = auth?.user;
-    const companyName = (name as string) || 'CloudTravel';
+    const companyName = authAgency?.agency_name || (name as string) || 'CloudTravel';
+    const [stopping, setStopping] = useState(false);
+    const [showDueItemsConfirm, setShowDueItemsConfirm] = useState(false);
+    const [dueItemsProcessing, setDueItemsProcessing] = useState(false);
+
+    const deleteDueItems = () => {
+        setDueItemsProcessing(true);
+        router.delete('/admin/clients-due-items', {
+            preserveScroll: true,
+            onSuccess: () => setShowDueItemsConfirm(false),
+            onFinish: () => setDueItemsProcessing(false),
+        });
+    };
+
+    const stopImpersonating = () => {
+        setStopping(true);
+        router.post('/admin/staff-stop-impersonating', {}, {
+            onFinish: () => setStopping(false),
+        });
+    };
     const [dropdownOpen, setDropdownOpen] = useState(false);
     const dropdownRef = useRef<HTMLLIElement>(null);
 
@@ -50,7 +70,7 @@ export default function Navbar() {
             {/* Nav Header (logo + hamburger) */}
             <div className="nav-header">
                 <a href="/dashboard" className="brand-logo">
-                    <img src="/images/logo.png" alt="Logo" style={{ height: '45px', width: 'auto', objectFit: 'contain' }} />
+                    <img src={authAgency?.logo || '/images/logo.png'} alt={companyName} style={{ height: '45px', width: 'auto', objectFit: 'contain' }} />
                 </a>
                 <div className="nav-control">
                     <div className="hamburger">
@@ -63,6 +83,27 @@ export default function Navbar() {
                     </div>
                 </div>
             </div>
+
+            {/* Impersonation banner */}
+            {impersonating && (
+                <div
+                    className="d-flex align-items-center justify-content-center gap-3 text-white py-2 px-3"
+                    style={{ backgroundColor: '#212529', fontSize: '0.875rem' }}
+                >
+                    <i className="fa fa-user-secret"></i>
+                    <span>
+                        Viewing as <strong>{impersonating.currentName}</strong> &mdash; signed in as <strong>{impersonating.name}</strong>
+                    </span>
+                    <button
+                        type="button"
+                        className="btn btn-sm btn-outline-light"
+                        onClick={stopImpersonating}
+                        disabled={stopping}
+                    >
+                        {stopping ? 'Returning...' : 'Return to my account'}
+                    </button>
+                </div>
+            )}
 
             {/* Top Header bar */}
             <div className="header">
@@ -77,6 +118,24 @@ export default function Navbar() {
 
                             {/* Right side icons */}
                             <ul className="navbar-nav header-right align-items-center">
+
+                                {/* Staff: time left until the automatic check-out and sign-out */}
+                                {isStaffSession && <ShiftCountdown />}
+
+                                {/* Delete Due Items — admin/superadmin only, not staff */}
+                                {!isStaffSession && (
+                                    <li className="nav-item">
+                                        <button
+                                            type="button"
+                                            className="nav-link bg-white rounded-3 mx-1"
+                                            title="Delete Due Items"
+                                            aria-label="Delete Due Items"
+                                            onClick={() => setShowDueItemsConfirm(true)}
+                                        >
+                                            <i className="fa fa-clock text-danger"></i>
+                                        </button>
+                                    </li>
+                                )}
 
                                 {/* Notification */}
                                 <li className="nav-item dropdown notification_dropdown">
@@ -139,9 +198,20 @@ export default function Navbar() {
                                                     <i className="fa fa-user me-2"></i>Profile
                                                 </a>
                                                 <hr className="dropdown-divider mb-0" style={{ margin: '0.5rem 0' }} />
-                                                <a href="#" className="dropdown-item text-danger" onClick={(e) => { e.preventDefault(); handleLogout(e); setDropdownOpen(false); }} style={{ padding: '0.75rem 1rem', cursor: 'pointer', color: '#dc2626' }}>
-                                                    Logout
-                                                </a>
+                                                {impersonating ? (
+                                                    <a
+                                                        href="#"
+                                                        className="dropdown-item text-danger"
+                                                        onClick={(e) => { e.preventDefault(); setDropdownOpen(false); stopImpersonating(); }}
+                                                        style={{ padding: '0.75rem 1rem', cursor: 'pointer', color: '#dc2626' }}
+                                                    >
+                                                        <i className="fa fa-user-secret me-2"></i>Leave Impersonation
+                                                    </a>
+                                                ) : (
+                                                    <a href="#" className="dropdown-item text-danger" onClick={(e) => { e.preventDefault(); handleLogout(e); setDropdownOpen(false); }} style={{ padding: '0.75rem 1rem', cursor: 'pointer', color: '#dc2626' }}>
+                                                        Logout
+                                                    </a>
+                                                )}
                                             </div>
                                         )}
                                     </div>
@@ -152,6 +222,28 @@ export default function Navbar() {
                     </nav>
                 </div>
             </div>
+
+            {showDueItemsConfirm && (
+                <div className="modal fade show d-block" style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}>
+                    <div className="modal-dialog">
+                        <div className="modal-content">
+                            <div className="modal-header">
+                                <h5 className="modal-title">Delete Due Items</h5>
+                                <button type="button" className="btn-close" onClick={() => setShowDueItemsConfirm(false)}></button>
+                            </div>
+                            <div className="modal-body">
+                                This permanently deletes every folder and every file, across all clients, whose delete date has arrived. Items with no delete date, or a future one, are left alone. This cannot be undone.
+                            </div>
+                            <div className="modal-footer">
+                                <button type="button" className="btn btn-secondary" onClick={() => setShowDueItemsConfirm(false)}>Cancel</button>
+                                <button type="button" className="btn btn-danger" onClick={deleteDueItems} disabled={dueItemsProcessing}>
+                                    {dueItemsProcessing ? 'Deleting...' : 'Delete Due Items'}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
         </>
     );
 }
