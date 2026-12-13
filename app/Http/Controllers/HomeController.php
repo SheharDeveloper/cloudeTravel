@@ -21,6 +21,12 @@ class HomeController extends Controller
 
     public function index()
     {
+        // The central (superadmin) domain shows the CloudTravel Partner page;
+        // an agency's domain (a tenant resolved for the request) keeps its home page
+        if (! request()->attributes->get('tenant')) {
+            return view('partner.landing');
+        }
+
         $documents = $this->documentService->getActiveDocuments();
         $isreviewEnabled = $this->settingsService->getIsreviewEnabled();
 
