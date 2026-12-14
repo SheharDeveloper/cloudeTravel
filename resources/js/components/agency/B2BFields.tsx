@@ -34,7 +34,7 @@ export interface B2BOptions {
 export const taxNameFor = (taxNames: Record<string, string> | undefined, country: string) => taxNames?.[country] || 'Tax';
 
 /** Which step each field is on (for "Next" checks and saving) */
-const STEP_FIELDS: Record<number, (keyof B2BData)[]> = {
+export const STEP_FIELDS: Record<number, (keyof B2BData)[]> = {
     1: ['contact_name', 'contact_position'],
     2: ['registration_country'],
     3: ['branches_count', 'preferred_currency', 'expected_monthly_bookings', 'payment_terms', 'vat_registered', 'vat_number', 'authorised_rep_name', 'authorised_rep_position'],

@@ -1,6 +1,21 @@
 import { useState, useMemo } from 'react';
 import { router, usePage } from '@inertiajs/react';
-import B2BFields, { appendB2B, b2bInitial, type B2BData } from '@/components/agency/B2BFields';
+import B2BFields, { appendB2B, b2bInitial, STEP_FIELDS, type B2BData } from '@/components/agency/B2BFields';
+
+// Which step of the form a field is on (to show a Save error where it is)
+const FORM_STEP_FIELDS: Record<number, string[]> = {
+    1: ['agency_name', 'legal_name', 'email', 'phone_number', 'logo', 'domain_name', 'has_domain'],
+    2: ['country', 'zip_code_id', 'address_id', 'street_id', 'county'],
+    3: ['services', 'tax_status', 'registration_number', 'gst_number', 'pan_number', 'account_number', 'ifsc_code', 'note'],
+    4: ['documents'],
+};
+const stepOf = (key: string): number | null => {
+    const base = key.split('.')[0];
+    for (const step of [1, 2, 3, 4]) {
+        if (FORM_STEP_FIELDS[step].includes(base) || (STEP_FIELDS[step] as string[]).includes(base)) return step;
+    }
+    return null;
+};
 import axios from 'axios';
 
 type AgencyDocument = {
@@ -123,36 +138,6 @@ export default function AgencyB2BCreate() {
         }
     };
 
-    const validateForm = (): boolean => {
-        const requiredFields = ['agency_name', 'legal_name', 'email', 'phone_number', 'domain_name'];
-        const newErrors: Record<string, string> = {};
-        const phoneRegex = /^[0-9\-\+\s]+$/;
-
-        requiredFields.forEach((field) => {
-            const value = data[field as keyof typeof data];
-            if (!value || (typeof value === 'string' && !value.trim())) {
-                const fieldName = field.replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase());
-                newErrors[field] = `${fieldName} is required`;
-            }
-        });
-
-        if (data.phone_number && !phoneRegex.test(data.phone_number)) {
-            newErrors.phone_number = 'Phone number can only contain digits, hyphens, plus signs, and spaces';
-        }
-
-        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-        if (data.email && !emailRegex.test(data.email)) {
-            newErrors.email = 'Please enter a valid email address';
-        }
-
-        if (Object.keys(newErrors).length > 0) {
-            setErrors(newErrors);
-            return false;
-        }
-
-        return true;
-    };
-
     const handleNext = async () => {
         setProcessing(true);
         setErrors({});
@@ -184,6 +169,13 @@ export default function AgencyB2BCreate() {
             data.services.forEach((service: string) => {
                 formData.append('services[]', service);
             });
+            // Tax & bank: checked here (their formats), not only on the final Save
+            formData.append('tax_status', data.tax_status.toString());
+            formData.append('registration_number', data.registration_number);
+            formData.append('pan_number', data.pan_number);
+            formData.append('account_number', data.account_number);
+            formData.append('ifsc_code', data.ifsc_code);
+            formData.append('note', data.note);
         }
 
         appendB2B(formData, b2b, step);
@@ -211,7 +203,7 @@ export default function AgencyB2BCreate() {
                 });
                 setErrors(formattedErrors);
             } else {
-                setErrors({ submit: 'An error occurred during validation' });
+                setErrors({ submit: `Server error (${error.response?.status ?? 'no response'}): ${error.response?.data?.message || error.message || 'the details could not be checked.'}` });
             }
         } finally {
             setProcessing(false);
@@ -222,10 +214,7 @@ export default function AgencyB2BCreate() {
 
         e.preventDefault();
 
-        if (!validateForm()) {
-            return;
-        }
-
+        // No front-end checks: the server checks each step on Next, and again on Save
         setProcessing(true);
         setErrors({});
 
@@ -280,10 +269,24 @@ export default function AgencyB2BCreate() {
                     }, 1500);
                 },
                 onError: (errors) => {
-                    console.log(errors);
-                    setErrors(errors);
+                    // Go to the step with the first problem and list them all at the top, so
+                    // an error on an earlier step (e.g. the bank details) is seen right away
+                    const keys = Object.keys(errors).filter((k) => k !== 'submit');
+                    const first = keys[0];
+                    if (first) {
+                        const target = stepOf(first);
+                        if (target) setStep(target);
+                    }
+                    const list = keys.map((k) => errors[k]).filter(Boolean);
+                    setErrors({
+                        ...errors,
+                        submit: errors.submit || (list.length ? `Please fix: ${list.join(' · ')}` : 'The agency could not be saved.'),
+                    });
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
                     setProcessing(false);
                 },
+                // A server error (not validation) — show it instead of failing silently
+                onFinish: () => setProcessing(false),
             });
         } catch (err) {
             const errorMsg = err instanceof Error ? err.message : 'An error occurred';

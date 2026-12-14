@@ -191,6 +191,9 @@ class AgencyB2BService
      */
     public function createAgency(array $data): Agency
     {
+        // All or nothing: a failure must not leave a tenant / domain behind
+        // (a retry with the same domain would then fail)
+        \Illuminate\Support\Facades\DB::beginTransaction();
         try {
             $has_domain = $data['has_domain'] ?? false;
             $domain_name = $data['domain_name'] ?? null;
@@ -245,8 +248,11 @@ class AgencyB2BService
             $this->createAgencyUser($agency);
             $this->contactInfoService->createDefaultForAgency($agency);
 
+            \Illuminate\Support\Facades\DB::commit();
+
             return $agency;
         } catch (Exception $e) {
+            \Illuminate\Support\Facades\DB::rollBack();
             throw new Exception('Error creating agency: ' . $e->getMessage());
         }
     }
@@ -405,7 +411,7 @@ class AgencyB2BService
                     'agency_name' => 'required|string|max:255',
                     'legal_name' => 'required|string|max:255',
                     'email' => 'required|email|unique:agencies,email' . ($existingAgency ? ',' . $existingAgency->id : ''),
-                    'phone_number' => 'required|string|max:20',
+                    'phone_number' => ['required', 'string', 'max:20', 'regex:/^[0-9\-\+\s()]+$/'],
                     'logo' => $logoRule,
                     'has_domain' => 'nullable|boolean',
                     'domain_name' => ['required', 'string', 'max:255', $this->uniqueDomainRule($existingAgency)],
@@ -430,9 +436,9 @@ class AgencyB2BService
                     'tax_status' => 'nullable|integer|in:0,1',
                     'registration_number' => 'nullable|string|max:255',
                     'gst_number' => 'nullable|string|max:255|regex:/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/',
-                    'pan_number' => 'nullable|string|max:255|regex:/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/',
+                    'pan_number' => 'nullable|string|max:255',
                     'account_number' => 'nullable|string|max:255|regex:/^[0-9]{9,18}$/',
-                    'ifsc_code' => 'nullable|string|max:255|regex:/^[A-Z]{4}0[A-Z0-9]{6}$/',
+                    'ifsc_code' => 'nullable|string|max:255',
                     'note' => 'nullable|string|max:1000',
                 ] + $this->b2bRules(3, $existingAgency);
                 break;
@@ -448,7 +454,7 @@ class AgencyB2BService
                     'agency_name' => 'required|string|max:255',
                     'legal_name' => 'required|string|max:255',
                     'email' => 'required|email|unique:agencies,email' . ($existingAgency ? ',' . $existingAgency->id : ''),
-                    'phone_number' => 'required|string|max:20',
+                    'phone_number' => ['required', 'string', 'max:20', 'regex:/^[0-9\-\+\s()]+$/'],
                     'country' => 'required|string|max:255',
                     'zip_code_id' => 'required|string|max:255',
                     'address_id' => 'required|string|max:255',
@@ -456,9 +462,9 @@ class AgencyB2BService
                     'logo' => $logoRule,
                     'registration_number' => 'nullable|string|max:255',
                     'gst_number' => 'nullable|string|max:255|regex:/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/',
-                    'pan_number' => 'nullable|string|max:255|regex:/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/',
+                    'pan_number' => 'nullable|string|max:255',
                     'account_number' => 'nullable|string|max:255|regex:/^[0-9]{9,18}$/',
-                    'ifsc_code' => 'nullable|string|max:255|regex:/^[A-Z]{4}0[A-Z0-9]{6}$/',
+                    'ifsc_code' => 'nullable|string|max:255',
                     'note' => 'nullable|string|max:1000',
                     'services' => 'required|array|min:1',
                     'services.*' => 'nullable|string',

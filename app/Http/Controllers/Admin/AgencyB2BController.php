@@ -68,7 +68,7 @@ class AgencyB2BController extends Controller
     public function store(Request $request)
     {
         $rules = $this->agencyB2BService->validateStep(4, $request->all());
-        $validated = $request->validate($rules, [], $this->b2bAttributes($request));
+        $validated = $request->validate($rules, ['phone_number.regex' => 'Telephone number can only contain digits, spaces, +, - and brackets.'], $this->b2bAttributes($request));
 
         // Business verification: at least one document uploaded
         $uploaded = collect($request->file('documents', []))->filter(fn ($doc) => ! empty($doc['file']));
@@ -78,8 +78,8 @@ class AgencyB2BController extends Controller
             ]);
         }
 
-        return DB::transaction(function () use ($request, $validated) {
-            try {
+        try {
+            return DB::transaction(function () use ($request, $validated) {
                 $validated['user_id'] = auth()->id();
 
                 if ($request->hasFile('logo')) {
@@ -104,10 +104,16 @@ class AgencyB2BController extends Controller
                 $this->agencyB2BService->createAgency($validated);
                 return redirect()->route('admin.agency-b2b.index')
                     ->with('success', 'Agency created successfully');
-            } catch (\Exception $e) {
-                throw $e;
-            }
-        });
+            });
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            throw $e;
+        } catch (\Throwable $e) {
+            // A server problem (e.g. a database error): everything is rolled back, the
+            // error is logged, and it is shown on the form at once instead of a blank failure
+            report($e);
+
+            return back()->withErrors(['submit' => 'The agency could not be saved: ' . $e->getMessage()]);
+        }
     }
 
     /**
@@ -188,7 +194,7 @@ class AgencyB2BController extends Controller
     {
         $agency = Agency::where('uid', $uid)->firstOrFail();
         $rules = $this->agencyB2BService->validateStep(4, $request->all(), $agency);
-        $validated = $request->validate($rules, [], $this->b2bAttributes($request));
+        $validated = $request->validate($rules, ['phone_number.regex' => 'Telephone number can only contain digits, spaces, +, - and brackets.'], $this->b2bAttributes($request));
 
         return DB::transaction(function () use ($request, $validated, $agency) {
             try {
@@ -324,7 +330,7 @@ class AgencyB2BController extends Controller
         $rules = $this->agencyB2BService->validateStep($step, $data, $existingAgency);
 
         try {
-            $validated = $request->validate($rules, [], $this->b2bAttributes($request));
+            $validated = $request->validate($rules, ['phone_number.regex' => 'Telephone number can only contain digits, spaces, +, - and brackets.'], $this->b2bAttributes($request));
             return response()->json([
                 'success' => true,
                 'message' => 'Step validation passed',
