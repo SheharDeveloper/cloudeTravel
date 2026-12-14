@@ -437,7 +437,7 @@ class AgencyB2BService
                     'registration_number' => 'nullable|string|max:255',
                     'gst_number' => 'nullable|string|max:255|regex:/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/',
                     'pan_number' => 'nullable|string|max:255',
-                    'account_number' => 'nullable|string|max:255|regex:/^[0-9]{9,18}$/',
+                    'account_number' => 'nullable|string|max:255',
                     'ifsc_code' => 'nullable|string|max:255',
                     'note' => 'nullable|string|max:1000',
                 ] + $this->b2bRules(3, $existingAgency);
@@ -463,7 +463,7 @@ class AgencyB2BService
                     'registration_number' => 'nullable|string|max:255',
                     'gst_number' => 'nullable|string|max:255|regex:/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/',
                     'pan_number' => 'nullable|string|max:255',
-                    'account_number' => 'nullable|string|max:255|regex:/^[0-9]{9,18}$/',
+                    'account_number' => 'nullable|string|max:255',
                     'ifsc_code' => 'nullable|string|max:255',
                     'note' => 'nullable|string|max:1000',
                     'services' => 'required|array|min:1',
