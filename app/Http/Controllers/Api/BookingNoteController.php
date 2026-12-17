@@ -15,6 +15,7 @@ class BookingNoteController extends Controller
      */
     public function index(Booking $booking): JsonResponse
     {
+        $this->authorizeViewer($booking);
         $notes = $booking->notes()->latest()->get();
 
         return response()->json([
@@ -28,6 +29,7 @@ class BookingNoteController extends Controller
      */
     public function store(Request $request, Booking $booking): JsonResponse
     {
+        $this->authorizeViewer($booking);
         $validated = $request->validate([
             'note' => 'required|string',
             'user_name' => 'nullable|string',
@@ -55,6 +57,7 @@ class BookingNoteController extends Controller
      */
     public function destroy(Booking $booking, BookingNote $note): JsonResponse
     {
+        $this->authorizeViewer($booking);
         if ($note->booking_id !== $booking->id) {
             return response()->json([
                 'success' => false,
@@ -75,5 +78,11 @@ class BookingNoteController extends Controller
                 'message' => 'Error deleting note: ' . $e->getMessage(),
             ], 500);
         }
+    }
+
+    /** Agency staff may reach only their own agency's enquiries (the superadmin: all) */
+    private function authorizeViewer(Booking $booking): void
+    {
+        abort_unless(Booking::visibleToViewer()->whereKey($booking->id)->exists(), 404);
     }
 }

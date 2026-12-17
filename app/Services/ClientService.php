@@ -115,6 +115,7 @@ class ClientService
             $client = Client::create(
                 $this->ownerAttributes() + [
                     'name' => $fullName,
+                    'title' => $data['title'] ?? null,
                     'first_name' => $data['first_name'] ?? null,
                     'last_name' => $data['last_name'] ?? null,
                     'email' => $data['email'] ?? null,
@@ -149,6 +150,7 @@ class ClientService
 
             $client->update([
                 'name' => $fullName,
+                'title' => $data['title'] ?? null,
                 'first_name' => $data['first_name'] ?? null,
                 'last_name' => $data['last_name'] ?? null,
                 'email' => $data['email'] ?? null,
@@ -563,6 +565,7 @@ class ClientService
     public function validateStep(int $step, array $data): array
     {
         $basicRules = [
+            'title' => 'nullable|string|in:Mr,Mrs,Ms,Miss,Master,Dr',
             'first_name' => 'required|string|max:255',
             'last_name' => 'required|string|max:255',
             'email' => 'nullable|email|max:255',

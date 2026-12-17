@@ -30,6 +30,8 @@ class BookingController extends Controller
             'bookings' => $bookings->items(),
             'current_page' => $bookings->currentPage(),
             'last_page' => $bookings->lastPage(),
+            // The superadmin sees every agency's enquiries, so the list says whose each one is
+            'showAgency' => ! \Illuminate\Support\Facades\Auth::guard('agency')->check(),
             'filters' => [
                 'search' => $search,
                 'service' => $service,

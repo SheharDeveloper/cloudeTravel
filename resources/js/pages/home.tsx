@@ -18,17 +18,25 @@ import SpecialOffers from '@/components/SpecialOffers';
 /**
  * Home/Landing page component with multiple sections
  */
-export default function Home({ isreviewEnabled, documents: propsDocuments, featuredVisas = [] }: { isreviewEnabled: boolean; documents: any[]; featuredVisas?: any[] }) {
+const ALL_SEARCH_TABS = ['flight', 'hotel', 'package', 'visa', 'airport-transfer'];
+
+export default function Home({ isreviewEnabled, documents: propsDocuments, featuredVisas = [], searchTabs }: { isreviewEnabled: boolean; documents: any[]; featuredVisas?: any[]; searchTabs?: string[] }) {
     // ========== TAB MANAGEMENT ==========
+    // Only the tabs of the services this agency has been given; the tab bar is
+    // shown only when there is more than one
+    const allowedTabs = searchTabs ?? ALL_SEARCH_TABS;
+    const hasTab = (tab: string) => allowedTabs.includes(tab);
+    const showTabBar = allowedTabs.length > 1;
+
     // Read URL parameter (?tab=visa) to set which form to display on page load
+    // (a tab this agency doesn't offer falls back to its first one)
     const getInitialService = () => {
+        const fallback = allowedTabs[0] ?? 'flight';
         if (typeof window !== 'undefined') {
-            const params = new URLSearchParams(window.location.search);
-            const tab = params.get('tab');
-            // Default to 'flight' if no tab specified
-            return tab || 'flight';
+            const tab = new URLSearchParams(window.location.search).get('tab');
+            return tab && allowedTabs.includes(tab) ? tab : fallback;
         }
-        return 'flight';
+        return fallback;
     };
 
     // activeService state: controls which form is displayed (flight, hotel, visa, flight-hotel, airport-transfer)
@@ -797,12 +805,14 @@ export default function Home({ isreviewEnabled, documents: propsDocuments, featu
             </div>
 
             {/* BOOKING SEARCH FORM WITH TABS */}
-            <div className="booking-form-container" style={{ padding: '0 20px', position: 'relative', zIndex: 10, marginTop: '-180px', paddingBottom: '80px', overflow: 'visible' }}>
+            <div className="booking-form-container" style={{ display: allowedTabs.length === 0 ? 'none' : undefined, padding: '0 20px', position: 'relative', zIndex: 10, marginTop: '-180px', paddingBottom: '80px', overflow: 'visible' }}>
                 <div style={{ maxWidth: '909px', margin: '0 auto', background: '#fff', borderRadius: '12px', boxShadow: '0 8px 32px rgba(0,0,0,.12)', overflow: 'visible' }}>
                     {/* Tab Navigation - Professional Style */}
                     {/* Tabs controlled by activeOfferTab from special offers section */}
+                    {showTabBar && (
                     <div className="tabs-nav" style={{ display: 'flex', gap: 'clamp(0px, 1vw, 8px)', borderBottom: '2px solid #efefef', backgroundColor: '#fff', padding: 'clamp(2px, 1vw, 20px)', justifyContent: 'center', flexWrap: 'nowrap', overflowX: 'auto', boxShadow: '0 2px 8px rgba(0,0,0,.08)' }}>
                         {/* FLIGHTS TAB - Shows flight search form */}
+                        {hasTab('flight') && (
                         <button className="tab-button"
                             onClick={() => handleOfferTabChange('flight')}
                             style={{
@@ -826,6 +836,8 @@ export default function Home({ isreviewEnabled, documents: propsDocuments, featu
                         >
                             <i className="fa fa-plane" style={{ fontSize: '19px', color: activeOfferTab === 'flight' ? '#ffffff' : '#888' }}></i> <span style={{ color: activeOfferTab === 'flight' ? '#ffffff' : '#000' }}>Flights</span>
                         </button>
+                        )}
+                        {hasTab('hotel') && (
                         <button className="tab-button"
                             onClick={() => handleOfferTabChange('hotel')}
                             style={{
@@ -849,6 +861,8 @@ export default function Home({ isreviewEnabled, documents: propsDocuments, featu
                         >
                             <i className="fa fa-bed" style={{ fontSize: '19px', color: activeOfferTab === 'hotel' ? '#ffffff' : '#888' }}></i> <span style={{ color: activeOfferTab === 'hotel' ? '#ffffff' : '#000' }}>Hotels</span>
                         </button>
+                        )}
+                        {hasTab('package') && (
                         <button className="tab-button"
                             onClick={() => handleOfferTabChange('package')}
                             style={{
@@ -872,6 +886,8 @@ export default function Home({ isreviewEnabled, documents: propsDocuments, featu
                         >
                             <i className="fa fa-cube" style={{ fontSize: '19px', color: activeOfferTab === 'package' ? '#ffffff' : '#888' }}></i> <span style={{ color: activeOfferTab === 'package' ? '#ffffff' : '#000' }}>Package</span>
                         </button>
+                        )}
+                        {hasTab('visa') && (
                         <button className="tab-button"
                             onClick={() => handleOfferTabChange('visa')}
                             style={{
@@ -895,6 +911,8 @@ export default function Home({ isreviewEnabled, documents: propsDocuments, featu
                         >
                             <i className="fa fa-passport" style={{ fontSize: '19px', color: activeOfferTab === 'visa' ? '#ffffff' : '#666' }}></i> <span style={{ color: activeOfferTab === 'visa' ? '#ffffff' : '#000' }}>Visa</span>
                         </button>
+                        )}
+                        {hasTab('airport-transfer') && (
                         <button className="tab-button"
                             onClick={() => handleOfferTabChange('airport-transfer')}
                             style={{
@@ -918,7 +936,9 @@ export default function Home({ isreviewEnabled, documents: propsDocuments, featu
                         >
                             <i className="fa fa-car" style={{ fontSize: '19px', color: activeOfferTab === 'airport-transfer' ? '#ffffff' : '#666' }}></i> <span style={{ color: activeOfferTab === 'airport-transfer' ? '#ffffff' : '#000' }}>Airport Transport</span>
                         </button>
+                        )}
                     </div>
+                    )}
 
                     {/* Form Content - Controlled by activeOfferTab */}
                     <div className="form-content-animate" style={{ padding: '16px 32px 20px 32px', backgroundColor: '#ffffff', transition: 'all 0.3s ease-in-out', height: 'auto' }}>

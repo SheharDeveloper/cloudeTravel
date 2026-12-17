@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Agency;
 use App\Services\DocumentService;
 use App\Services\SettingsService;
 use App\Services\VisaService;
@@ -33,8 +34,30 @@ class HomeController extends Controller
         return inertia('home', [
             'documents' => $documents,
             'isreviewEnabled' => $isreviewEnabled,
+            'searchTabs' => $this->searchTabs(),
             'featuredVisas' => $this->visaService->featured(),
             'visas' => $this->visaService->active(),
         ]);
+    }
+
+    /**
+     * The search tabs this agency's home page shows: one per service the agency has
+     * been given. An agency with no services saved yet keeps all the tabs.
+     */
+    private function searchTabs(): array
+    {
+        $tabs = config('services.home_tabs', []);
+        $tenant = request()->attributes->get('tenant');
+        $agency = $tenant ? Agency::where('tenant_id', $tenant->id)->first() : null;
+
+        $services = $agency
+            ? $agency->agencyServices()->where('status', 1)->pluck('service_name')->all()
+            : [];
+
+        if (empty($services)) {
+            return array_keys($tabs);
+        }
+
+        return array_keys(array_filter($tabs, fn ($service) => in_array($service, $services, true)));
     }
 }

@@ -45,6 +45,33 @@ class ServiceBookingController extends Controller
             return $this->visaApplications($filters);
         }
 
+        // Home Booking Requests tab: the enquiries sent from this agency's home
+        // page search forms (the superadmin: every agency's)
+        $homeRequests = \App\Models\Booking::visibleToViewer();
+        $homeRequestCount = (clone $homeRequests)->count();
+
+        if ($request->query('tab') === 'requests') {
+            $requests = $homeRequests
+                ->with('owner')
+                ->when($filters['service'] !== '', fn ($q) => $q->where('type', $filters['service']))
+                ->when($filters['status'] !== '', fn ($q) => $q->where('status', $filters['status']))
+                ->when($filters['search'] !== '', fn ($q) => $q->where(fn ($q) => $q
+                    ->where('first_name', 'like', "%{$filters['search']}%")
+                    ->orWhere('email', 'like', "%{$filters['search']}%")
+                    ->orWhere('phone', 'like', "%{$filters['search']}%")))
+                ->latest()
+                ->paginate(15)
+                ->withQueryString();
+
+            return Inertia::render('Admin/ServiceBookings/Index', [
+                'tab' => 'requests',
+                'requests' => $requests,
+                'homeRequestCount' => $homeRequestCount,
+                'showAgency' => ! \Illuminate\Support\Facades\Auth::guard('agency')->check(),
+                'filters' => $filters,
+            ]);
+        }
+
         $bookings = $this->owned()
             // Quote invoices live on their quote's Invoice tab, not in this list
             ->where('service', '!=', \App\Services\TravelQuote\QuoteInvoiceService::SERVICE)
@@ -68,7 +95,9 @@ class ServiceBookingController extends Controller
             ->withQueryString();
 
         return Inertia::render('Admin/ServiceBookings/Index', [
+            'tab' => 'bookings',
             'bookings' => $bookings,
+            'homeRequestCount' => $homeRequestCount,
             'filters' => $filters,
         ]);
     }

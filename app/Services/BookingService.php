@@ -19,7 +19,7 @@ class BookingService
      */
     public function getAll(int $perPage = 15): LengthAwarePaginator
     {
-        return $this->model->latest()->paginate($perPage);
+        return $this->model->visibleToViewer()->latest()->paginate($perPage);
     }
 
     /**
@@ -27,7 +27,7 @@ class BookingService
      */
     public function getByService(string $service, int $perPage = 15): LengthAwarePaginator
     {
-        return $this->model
+        return $this->model->visibleToViewer()
             ->where('type', $service)
             ->latest()
             ->paginate($perPage);
@@ -38,7 +38,7 @@ class BookingService
      */
     public function getByStatus(string $status, int $perPage = 15): LengthAwarePaginator
     {
-        return $this->model
+        return $this->model->visibleToViewer()
             ->where('status', $status)
             ->latest()
             ->paginate($perPage);
@@ -49,7 +49,7 @@ class BookingService
      */
     public function getByServiceAndStatus(string $service, string $status, int $perPage = 15): LengthAwarePaginator
     {
-        return $this->model
+        return $this->model->visibleToViewer()
             ->where('type', $service)
             ->where('status', $status)
             ->latest()
@@ -197,7 +197,7 @@ class BookingService
      */
     public function getForAdmin(int $perPage = 15, int $page = 1, ?string $service = null, ?string $status = null, ?string $search = null): LengthAwarePaginator
     {
-        $query = $this->model->query();
+        $query = $this->model->query()->visibleToViewer()->with('owner');
 
         if ($service) {
             $query->where('type', $service);
@@ -224,10 +224,10 @@ class BookingService
     public function getStats(): array
     {
         return [
-            'total' => $this->model->count(),
-            'confirmed' => $this->model->where('status', 'confirmed')->count(),
-            'pending' => $this->model->where('status', 'pending')->count(),
-            'cancelled' => $this->model->where('status', 'cancelled')->count(),
+            'total' => $this->model->visibleToViewer()->count(),
+            'confirmed' => $this->model->visibleToViewer()->where('status', 'confirmed')->count(),
+            'pending' => $this->model->visibleToViewer()->where('status', 'pending')->count(),
+            'cancelled' => $this->model->visibleToViewer()->where('status', 'cancelled')->count(),
         ];
     }
 

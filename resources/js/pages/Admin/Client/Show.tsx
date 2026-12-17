@@ -991,7 +991,7 @@ export default function ClientShow() {
                 <div className="card-body py-4">
                     <div className="d-flex justify-content-between align-items-start flex-wrap gap-3">
                         <div>
-                            <h3 className="fw-semibold mb-2">{client.name}</h3>
+                            <h3 className="fw-semibold mb-2">{client.title ? `${client.title} ` : ''}{client.name}</h3>
                             <div className="d-flex flex-wrap gap-2 mb-2">
                                 <span className="badge bg-primary bg-opacity-10 text-primary">{client.cid || 'N/A'}</span>
                                 {client.nationality && (
@@ -1065,7 +1065,7 @@ export default function ClientShow() {
                                     </div>
                                     <div className="col-sm-6 mb-3">
                                         <div className="text-muted small">Full Name</div>
-                                        <div>{client.name}</div>
+                                        <div>{client.title ? `${client.title} ` : ''}{client.name}</div>
                                     </div>
                                     <div className="col-sm-6 mb-3">
                                         <div className="text-muted small">Email</div>

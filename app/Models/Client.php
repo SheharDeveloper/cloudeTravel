@@ -15,7 +15,7 @@ class Client extends Authenticatable
     protected $table = 'clients';
 
     protected $fillable = [
-        'uid', 'cid', 'owner_type', 'owner_id', 'name', 'first_name', 'last_name', 'email', 'phone', 'nationality', 'gender', 'dob', 'status', 'notes',
+        'uid', 'cid', 'owner_type', 'owner_id', 'name', 'title', 'first_name', 'last_name', 'email', 'phone', 'nationality', 'gender', 'dob', 'status', 'notes',
     ];
 
     protected $hidden = ['password', 'remember_token'];

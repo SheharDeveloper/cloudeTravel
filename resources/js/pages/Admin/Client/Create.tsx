@@ -32,6 +32,7 @@ export default function ClientCreate() {
     const [successMessage, setSuccessMessage] = useState('');
 
     const [data, setData] = useState({
+        title: '',
         first_name: '',
         last_name: '',
         email: '',
@@ -69,6 +70,7 @@ export default function ClientCreate() {
     };
 
     const appendBasic = (formData: FormData) => {
+        formData.append('title', data.title);
         formData.append('first_name', data.first_name);
         formData.append('last_name', data.last_name);
         formData.append('email', data.email);
@@ -212,7 +214,7 @@ export default function ClientCreate() {
                                     </span>
                                 </div>
                                 <div className="clearfix mt-3">
-                                    <h6 className="mb-0">{`${data.first_name} ${data.last_name}`.trim() || 'Client Name'}</h6>
+                                    <h6 className="mb-0">{`${data.title} ${data.first_name} ${data.last_name}`.trim() || 'Client Name'}</h6>
                                     <span className="text-muted">Client</span>
                                 </div>
                             </div>
@@ -261,7 +263,17 @@ export default function ClientCreate() {
                                 {/* ── Step 1: Basic Info ────────────────────────── */}
                                 {step === 1 && (
                                     <div className="row">
-                                        <div className="col-sm-6 mb-4">
+                                        <div className="col-sm-2 mb-4">
+                                            <label className="form-label">Title</label>
+                                            <select className={`form-select ${errors.title ? 'is-invalid' : ''}`} value={data.title}
+                                                onChange={(e) => { set({ title: e.target.value }); clearError('title'); }}>
+                                                <option value="">—</option>
+                                                {['Mr', 'Mrs', 'Ms', 'Miss', 'Master', 'Dr'].map((t) => <option key={t} value={t}>{t}</option>)}
+                                            </select>
+                                            {errors.title && <div className="invalid-feedback d-block">{errors.title}</div>}
+                                        </div>
+
+                                        <div className="col-sm-4 mb-4">
                                             <label className="form-label">First Name</label>
                                             <input type="text" className={`form-control ${errors.first_name ? 'is-invalid' : ''}`} value={data.first_name}
                                                 onChange={(e) => { set({ first_name: e.target.value }); clearError('first_name'); }} />

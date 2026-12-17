@@ -24,5 +24,16 @@ return [
         ['id' => 'local_transport', 'name' => 'Local Transport', 'description' => 'Local transport and transfers'],
         ['id' => 'other', 'name' => 'Other Facilities', 'description' => 'Other travel facilities'],
         ['id' => 'car_rental', 'name' => 'Car Rental', 'description' => 'Car hire'],
+        ['id' => 'package', 'name' => 'Holiday Package', 'description' => 'Holiday packages'],
+    ],
+
+    // Home page search tabs and the agency service each one needs (an agency's
+    // home page shows only the tabs of the services it has been given)
+    'home_tabs' => [
+        'flight' => 'flight',
+        'hotel' => 'hotel',
+        'package' => 'package',
+        'visa' => 'visa',
+        'airport-transfer' => 'local_transport',
     ],
 ];

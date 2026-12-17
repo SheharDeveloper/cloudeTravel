@@ -28,6 +28,8 @@ Route::middleware('auth:web,agency')->prefix('admin')->group(function () {
     require __DIR__.'/backend/visa-service.php';
     require __DIR__.'/backend/agency-settings.php';
     require __DIR__.'/backend/service-booking.php';
+    // Home page booking requests: each agency sees its own (Booking::visibleToViewer)
+    require __DIR__.'/backend/booking.php';
 });
 
 Route::middleware('auth')->prefix('admin')->group(function () {
@@ -35,7 +37,6 @@ Route::middleware('auth')->prefix('admin')->group(function () {
     require __DIR__.'/backend/agency.php';
     require __DIR__.'/backend/travel-quote.php';
     require __DIR__.'/backend/tour.php';
-    require __DIR__.'/backend/booking.php';
     require __DIR__.'/backend/contact-request.php';
     require __DIR__.'/backend/service.php';
     require __DIR__.'/backend/package.php';
