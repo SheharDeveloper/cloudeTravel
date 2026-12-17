@@ -44,8 +44,11 @@ class QuoteInvoiceService
                 return $this->updateCustomer($existing, $customer);
             }
 
-            // Quotes are made by the superadmin, so the invoice is theirs
-            $owner = User::role('superadmin')->orderBy('id')->first() ?? User::orderBy('id')->firstOrFail();
+            // The invoice belongs to whoever owns the quote (the agency that made it);
+            // older quotes without an owner stay with the superadmin
+            $owner = $quote->owner
+                ?? User::role('superadmin')->orderBy('id')->first()
+                ?? User::orderBy('id')->firstOrFail();
 
             $summary = $quote->price_summary ?? [];
             $travellers = max(1, (int) ($summary['total_persons'] ?? 0)
@@ -56,7 +59,7 @@ class QuoteInvoiceService
 
             return ServiceBooking::create([
                 'service' => self::SERVICE,
-                'owner_type' => User::class,
+                'owner_type' => get_class($owner),
                 'owner_id' => $owner->id,
                 'client_id' => null,
                 'service_date' => $quote->check_in_date,

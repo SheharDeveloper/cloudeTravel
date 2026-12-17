@@ -93,7 +93,8 @@ const getSuperadminMenuItems = (companyName: string): MenuItem[] => [
     { type: 'link', icon: 'fa-solid fa-file-invoice', label: 'Service Bookings', href: '/admin/service-bookings' },
     SUPERADMIN_INVOICES_MENU,
     { type: 'link', icon: 'fa-solid fa-envelope', label: 'Contact Requests', href: '/admin/contact-requests', permission: 'contact-request.view' },
-    { type: 'link', icon: 'fa-solid fa-quote-left', label: 'Travel Quotes', href: '/admin/travel-quote', permission: 'travel-quote.view' },
+    // Travel Quotes are agency-only now (each agency creates its own): hidden for the superadmin
+    // { type: 'link', icon: 'fa-solid fa-quote-left', label: 'Travel Quotes', href: '/admin/travel-quote', permission: 'travel-quote.view' },
 
     { type: 'title', label: 'WEBSITE' },
 
@@ -146,6 +147,8 @@ const getAgencyMenuItems = (agencyName: string, serviceItems: MenuItem[]): MenuI
     { type: 'link', icon: 'fa-solid fa-calendar-check', label: 'Bookings', href: '/admin/bookings', permission: 'booking.view' },
     { type: 'link', icon: 'fa-solid fa-file-invoice', label: 'Service Bookings', href: '/admin/service-bookings' },
     INVOICES_MENU,
+    // The agency's own travel quotes (only the agency's: each agency creates its own)
+    { type: 'link', icon: 'fa-solid fa-quote-left', label: 'Travel Quotes', href: '/admin/travel-quote' },
 
     // The agency's own public website: with "website.manage" (every new agency gets it)
     { type: 'title', label: 'WEBSITE' },

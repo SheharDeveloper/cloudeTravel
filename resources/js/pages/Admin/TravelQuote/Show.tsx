@@ -1,4 +1,5 @@
 import { ProtectedRoute } from '@/lib/ProtectedRoute';
+import { Toaster } from 'react-hot-toast';
 import { useState } from 'react';
 import { router } from '@inertiajs/react';
 
@@ -398,6 +399,8 @@ export default function TravelQuoteShow({ travelQuote, feedback, invoices = [] }
 
     return (
         <ProtectedRoute>
+            {/* Success / error messages from the quote form */}
+            <Toaster position="top-right" />
             <style>{`
                 .card { border-radius: 12px; border: 1px solid #E5E7EB; box-shadow: 0 2px 8px rgba(0,0,0,0.04); height: auto; }
                 .card-header { padding: 1rem; background: transparent; border-bottom: none; }

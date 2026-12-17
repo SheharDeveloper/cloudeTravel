@@ -7,11 +7,29 @@ use App\Models\TravelQuote;
 use App\Services\CountryService;
 use App\Services\TravelQuote\TravelQuoteService;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
+use Illuminate\Support\Facades\Auth;
 
-class TravelQuoteController extends Controller
+class TravelQuoteController extends Controller implements HasMiddleware
 {
     protected $travelQuoteService;
     protected CountryService $countryService;
+
+    /**
+     * Travel quotes are an agency feature: an agency creates and manages its own.
+     * The superadmin doesn't use them (403).
+     */
+    public static function middleware(): array
+    {
+        return [
+            new Middleware(function ($request, \Closure $next) {
+                abort_unless(Auth::guard('agency')->check(), 403, 'Travel quotes are available to agencies only.');
+
+                return $next($request);
+            }),
+        ];
+    }
 
     /**
      * Constructor - Inject TravelQuoteService
@@ -67,7 +85,10 @@ class TravelQuoteController extends Controller
                 'infants' => 'nullable|integer|min:0',
                 'price_summary' => 'nullable|string',
                 'created_at' => 'nullable|date',
-                'images.*' => 'nullable|image|max:2048',
+                'images.*' => 'nullable|image|max:20480',
+            ], [
+                'images.*.max' => 'Each image must be 20 MB or smaller.',
+                'images.*.image' => 'Only image files (JPG, PNG, WEBP, GIF) can be uploaded.',
             ]);
 
             // Parse JSON details if they are strings
@@ -96,6 +117,8 @@ class TravelQuoteController extends Controller
             $this->travelQuoteService->createQuote($validated);
 
             return back()->with('success', 'Travel Quote created successfully');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            throw $e;
         } catch (\Exception $e) {
             \Log::error('Travel Quote Store Error: ' . $e->getMessage(), ['exception' => $e]);
             return back()->withErrors(['error' => 'Failed to create travel quote: ' . $e->getMessage()]);
@@ -121,6 +144,7 @@ class TravelQuoteController extends Controller
     /** Invoice tab → "Generate Invoice" for a customer who accepted this quote, with the invoice form's details. */
     public function generateInvoice(Request $request, TravelQuote $travelQuote, int $feedback)
     {
+        $this->travelQuoteService->authorizeOwner($travelQuote);
         $response = $travelQuote->feedback()->where('status', 'accept')->whereNotNull('email')->findOrFail($feedback);
         $invoice = app(\App\Services\TravelQuote\QuoteInvoiceService::class)
             ->generate($travelQuote, $response, $this->validateInvoiceCustomer($request));
@@ -131,6 +155,7 @@ class TravelQuoteController extends Controller
     /** Invoice tab → "Edit Invoice": the customer's name, contact details and address. */
     public function updateInvoice(Request $request, TravelQuote $travelQuote, string $invoice)
     {
+        $this->travelQuoteService->authorizeOwner($travelQuote);
         $service = app(\App\Services\TravelQuote\QuoteInvoiceService::class);
         $booking = $service->updateCustomer($service->findInvoice($travelQuote, $invoice), $this->validateInvoiceCustomer($request));
 
@@ -157,6 +182,7 @@ class TravelQuoteController extends Controller
      */
     public function update(Request $request, TravelQuote $travelQuote)
     {
+        $this->travelQuoteService->authorizeOwner($travelQuote);
         try {
             $validated = $request->validate([
                 'display_name' => 'required|string',
@@ -179,7 +205,10 @@ class TravelQuoteController extends Controller
                 'infants' => 'nullable|integer|min:0',
                 'price_summary' => 'nullable|string',
                 'created_at' => 'nullable|date',
-                'images.*' => 'nullable|image|max:2048',
+                'images.*' => 'nullable|image|max:20480',
+            ], [
+                'images.*.max' => 'Each image must be 20 MB or smaller.',
+                'images.*.image' => 'Only image files (JPG, PNG, WEBP, GIF) can be uploaded.',
             ]);
 
             // Parse JSON details if they are strings
@@ -214,6 +243,8 @@ class TravelQuoteController extends Controller
             $this->travelQuoteService->updateQuote($travelQuote, $validated);
 
             return back()->with('success', 'Travel Quote updated successfully');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            throw $e;
         } catch (\Exception $e) {
             \Log::error('Travel Quote Update Error: ' . $e->getMessage(), ['exception' => $e]);
             return back()->withErrors(['error' => 'Failed to update travel quote: ' . $e->getMessage()]);
@@ -226,7 +257,9 @@ class TravelQuoteController extends Controller
     public function destroy($id)
     {
         // Find quote by ID or uid
-        $travelQuote = TravelQuote::where('id', $id)->orWhere('uid', $id)->firstOrFail();
+        $travelQuote = TravelQuote::ownedByCurrentAgency()
+            ->where(fn ($q) => $q->where('id', $id)->orWhere('uid', $id))
+            ->firstOrFail();
 
         // Delete all associated images
         if ($travelQuote->images && is_array($travelQuote->images)) {

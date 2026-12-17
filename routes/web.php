@@ -30,12 +30,14 @@ Route::middleware('auth:web,agency')->prefix('admin')->group(function () {
     require __DIR__.'/backend/service-booking.php';
     // Home page booking requests: each agency sees its own (Booking::visibleToViewer)
     require __DIR__.'/backend/booking.php';
+    // Travel quotes: agency only (each agency its own) — see TravelQuoteController::middleware
+    require __DIR__.'/backend/travel-quote.php';
 });
 
 Route::middleware('auth')->prefix('admin')->group(function () {
     // Backend Routes
     require __DIR__.'/backend/agency.php';
-    require __DIR__.'/backend/travel-quote.php';
+    // Travel quotes moved to the shared group above: they are agency-only now
     require __DIR__.'/backend/tour.php';
     require __DIR__.'/backend/contact-request.php';
     require __DIR__.'/backend/service.php';

@@ -2,7 +2,9 @@
 
 namespace App\Services\TravelQuote;
 
+use App\Models\Agency;
 use App\Models\TravelQuote;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 
@@ -13,23 +15,33 @@ class TravelQuoteService
      */
     public function getAllQuotes()
     {
-        return TravelQuote::with('feedback')->orderBy('created_at', 'desc')->get();
+        // Only the signed-in agency's own quotes
+        return TravelQuote::ownedByCurrentAgency()->with('feedback')->orderBy('created_at', 'desc')->get();
     }
 
     /**
-     * Create a new travel quote
+     * Create a new travel quote (it belongs to the signed-in agency)
      */
     public function createQuote(array $data)
     {
-        return TravelQuote::create($data);
+        $agencyId = Auth::guard('agency')->user()?->agency_id;
+        abort_unless($agencyId, 403, 'Only an agency can create travel quotes.');
+
+        return TravelQuote::create($data + ['owner_type' => Agency::class, 'owner_id' => $agencyId]);
     }
 
     /**
-     * Get a single travel quote by UID
+     * Get a single travel quote by UID (the signed-in agency's own only)
      */
     public function getQuoteByUid(string $uid)
     {
-        return TravelQuote::where('uid', $uid)->with('feedback')->firstOrFail();
+        return TravelQuote::ownedByCurrentAgency()->where('uid', $uid)->with('feedback')->firstOrFail();
+    }
+
+    /** Stops an agency reaching another agency's quote (404, as if it didn't exist) */
+    public function authorizeOwner(TravelQuote $travelQuote): void
+    {
+        abort_unless(TravelQuote::ownedByCurrentAgency()->whereKey($travelQuote->id)->exists(), 404);
     }
 
     /**

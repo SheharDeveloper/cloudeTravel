@@ -642,7 +642,9 @@ export default function TravelQuoteFormWizard({
                     onError: (errors: any) => {
                         setIsSubmitting(false);
                         setErrors(errors);
-                        toast.error('Please fix the validation errors');
+                        // Say what is wrong (e.g. an image that's too big), not just "fix the errors"
+                        const messages = Object.values(errors || {}).filter(Boolean) as string[];
+                        toast.error(messages.length ? messages.join('\n') : 'Please fix the validation errors', { duration: 6000 });
                     }
                 });
             } else {
@@ -656,7 +658,9 @@ export default function TravelQuoteFormWizard({
                     onError: (errors: any) => {
                         setIsSubmitting(false);
                         setErrors(errors);
-                        toast.error('Please fix the validation errors');
+                        // Say what is wrong (e.g. an image that's too big), not just "fix the errors"
+                        const messages = Object.values(errors || {}).filter(Boolean) as string[];
+                        toast.error(messages.length ? messages.join('\n') : 'Please fix the validation errors', { duration: 6000 });
                     }
                 });
             }

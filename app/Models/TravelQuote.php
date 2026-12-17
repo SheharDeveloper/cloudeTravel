@@ -2,13 +2,18 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 
 class TravelQuote extends Model
 {
     protected $fillable = [
         'uid',
+        'owner_type',
+        'owner_id',
         'display_name',
         'check_in_date',
         'checkout_date',
@@ -88,5 +93,19 @@ class TravelQuote extends Model
     public function feedback()
     {
         return $this->hasMany(TravelQuoteFeedback::class, 'travel_quote_id');
+    }
+
+    /** The agency that created the quote */
+    public function owner(): MorphTo
+    {
+        return $this->morphTo();
+    }
+
+    /** The signed-in agency's own quotes (no one else's) */
+    public function scopeOwnedByCurrentAgency(Builder $query): Builder
+    {
+        $agencyId = Auth::guard('agency')->user()?->agency_id;
+
+        return $query->where('owner_type', Agency::class)->where('owner_id', $agencyId ?? 0);
     }
 }
