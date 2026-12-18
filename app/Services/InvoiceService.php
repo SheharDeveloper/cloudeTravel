@@ -16,7 +16,7 @@ use Illuminate\Validation\ValidationException;
 class InvoiceService
 {
     // Every invoice type (Create Invoice), plus the travel packages made from accepted quotes
-    public const SERVICES = InvoiceTypeService::TYPES_LABELS + ['package' => 'Travel Package'];
+    public const SERVICES = InvoiceTypeService::TYPES_LABELS + ['package' => 'Travel Package', 'manual' => 'Multiple Services'];
     public const DATE_TYPES = ['invoice' => 'Invoice Date', 'travel' => 'Travel Date'];
     public const PER_PAGE = [10, 25, 50, 100];
     // "Pay": the ways a client can pay (an invoice can be split across them)
@@ -363,6 +363,8 @@ class InvoiceService
                 fn ($q) => $q->whereNull('details->b2b')->when(($filters['scope'] ?? '') === 'refunded',
                     fn ($q) => $q->whereNotNull('details->refund'),
                     fn ($q) => $q->whereNull('details->refund')))
+            // A visa booking billed on a Create Invoice invoice is listed as that invoice, not twice
+            ->whereNull('details->combined_invoice')
             ->when(isset(self::SERVICES[$service]), fn ($q) => $q->where('service', $service))
             ->when(! empty($filters['start']), fn ($q) => $q->whereDate($dateColumn, '>=', $filters['start']))
             ->when(! empty($filters['end']), fn ($q) => $q->whereDate($dateColumn, '<=', $filters['end']))
@@ -444,7 +446,7 @@ class InvoiceService
             // Every application on the booking: one invoice covers them all (a B2B invoice: those of the agency's booking)
             'applicants' => $b->applications->isNotEmpty()
                 ? $b->applications->map(fn ($a) => trim("{$a->first_name} {$a->last_name}"))->values()->all()
-                : ($d['b2b']['applicants'] ?? []),
+                : ($d['b2b']['applicants'] ?? collect($d['items'] ?? [])->flatMap(fn ($i) => collect($i['applicants'] ?? [])->pluck('name'))->values()->all()),
             // B2B invoice: the superadmin billed an agency; locked (no edit / amendment / refund)
             'b2b' => ! empty($d['b2b']) ? ['agency' => $d['b2b']['agency_name'] ?? null, 'booking_invoice' => $d['b2b']['booking_invoice'] ?? null] : null,
             'locked' => ! empty($d['b2b']),
@@ -500,7 +502,10 @@ class InvoiceService
             'signed_url' => $sign === 'signed' ? route('documents.invoice', $signature->signing_token) : null,
             'can_edit' => $b->service === 'visa',
             'invoice_url' => route('admin.service-bookings.invoice', $b->uid),
-            'booking_url' => route('admin.service-bookings.show', $b->uid),
+            // A Create Invoice invoice has no booking page of its own: its invoice is the page
+            'booking_url' => $b->service === ManualInvoiceService::SERVICE
+                ? route('admin.service-bookings.invoice', $b->uid)
+                : route('admin.service-bookings.show', $b->uid),
         ];
     }
 

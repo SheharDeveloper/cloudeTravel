@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import InvoiceDraftBanner from '@/components/InvoiceDraftBanner';
 import { ChangeFlag } from '@/components/EditingBookingBanner';
 import { Head, router, usePage } from '@inertiajs/react';
 import toast, { Toaster } from 'react-hot-toast';
@@ -67,6 +68,9 @@ const EXTRA_FIELDS: FieldName[] = ['first_name', 'last_name', 'passport_number',
 
 interface Props {
     filters: { from: string; to: string; living_in: string | null };
+    // Booking a visa for Create Invoice: the invoice's client to start with
+    presetClient?: string | null;
+    invoiceDraftOpen?: boolean;
     visas: VisaProp[];
     visaUid: string;
     costId: number | null;
@@ -124,7 +128,7 @@ const capitalize = (value: string) => value.charAt(0).toUpperCase() + value.slic
  * an edited booking's applications. Self and ticked family members go back
  * to their places under the client; everyone else becomes an extra passenger.
  */
-const initialPassengers = (booking: BookingProp | undefined, clients: ClientProp[], canSelectClient: boolean) => {
+const initialPassengers = (booking: BookingProp | undefined, clients: ClientProp[], canSelectClient: boolean, presetClient?: string | null) => {
     const start = {
         date: '',
         clientUid: '',
@@ -135,7 +139,15 @@ const initialPassengers = (booking: BookingProp | undefined, clients: ClientProp
         familyChecked: {} as Record<number, boolean>,
         extras: (canSelectClient ? [] : [{ key: 1, relation: 'Self', ...EMPTY_FIELDS }]) as ExtraPassenger[],
     };
-    if (!booking) return start;
+    if (!booking) {
+        // Create Invoice: start with the invoice's client and their family
+        const preset = presetClient ? clients.find((c) => c.uid === presetClient) : undefined;
+        if (preset && canSelectClient) {
+            const defaults = clientDefaults(preset);
+            return { ...start, clientUid: preset.uid, selfFields: defaults.selfFields, familyFields: defaults.familyFields, familyChecked: defaults.familyChecked };
+        }
+        return start;
+    }
 
     const pick = (p: BookingProp['passengers'][number]): PassengerFields => ({
         first_name: p.first_name, last_name: p.last_name, email: p.email,
@@ -177,9 +189,9 @@ const FEATURES = [
 ];
 
 export default function VisaApply() {
-    const { filters, visas, visaUid, costId, destinationName, destinationFlag, pricing, clients, canSelectClient, booking } =
+    const { filters, visas, visaUid, costId, destinationName, destinationFlag, pricing, clients, canSelectClient, booking, presetClient, invoiceDraftOpen } =
         usePage().props as unknown as Props;
-    const [init] = useState(() => initialPassengers(booking, clients, canSelectClient));
+    const [init] = useState(() => initialPassengers(booking, clients, canSelectClient, presetClient));
 
     // Starts on the visa and cost row picked on the results page. Visa
     // Category switches between the route's visas; Visa Type between the
@@ -393,6 +405,7 @@ export default function VisaApply() {
 
     return (
         <ProtectedRoute>
+            <InvoiceDraftBanner />
             <Head title={booking ? `Edit ${booking.invoice_number}` : `Visa to ${destinationName}`} />
             <style>{PAGE_STYLES + MODAL_STYLES}</style>
 

@@ -188,6 +188,8 @@ class VisaRequirementsService
             'pricing' => $pricing,
             'clients' => $clients,
             'canSelectClient' => $canSelectClient,
+            // Booking a visa for Create Invoice: start with the invoice's client
+            'presetClient' => $editing ? null : app(\App\Services\ManualInvoiceService::class)->draftClientUid(),
         ];
     }
 

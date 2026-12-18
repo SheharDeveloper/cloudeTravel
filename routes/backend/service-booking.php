@@ -9,6 +9,11 @@ Route::get('invoices', [\App\Http\Controllers\Admin\InvoiceController::class, 'i
 Route::get('invoices/refunded', [\App\Http\Controllers\Admin\InvoiceController::class, 'refunded'])->name('admin.invoices.refunded');
 // B2B Invoices: the superadmin's trade invoices to agencies only
 Route::get('invoices/b2b', [\App\Http\Controllers\Admin\InvoiceController::class, 'b2b'])->name('admin.invoices.b2b');
+// Create Invoice: the receiver and its service lines (a Visa line is booked through the visa steps)
+Route::get('invoices/create', [\App\Http\Controllers\Admin\ManualInvoiceController::class, 'create'])->name('admin.invoices.create');
+Route::post('invoices/create', [\App\Http\Controllers\Admin\ManualInvoiceController::class, 'store'])->name('admin.invoices.store');
+Route::post('invoices/create/visa', [\App\Http\Controllers\Admin\ManualInvoiceController::class, 'startVisa'])->name('admin.invoices.create.visa');
+Route::get('invoices/create/back', [\App\Http\Controllers\Admin\ManualInvoiceController::class, 'cancelVisa'])->name('admin.invoices.create.back');
 Route::get('invoices/export/{format}', [\App\Http\Controllers\Admin\InvoiceController::class, 'export'])->whereIn('format', ['xlsx', 'csv'])->name('admin.invoices.export');
 Route::get('invoices/{uid}', [\App\Http\Controllers\Admin\InvoiceController::class, 'show'])->name('admin.invoices.show');
 Route::get('invoices/{uid}/{mode}', [\App\Http\Controllers\Admin\InvoiceController::class, 'change'])->whereIn('mode', ['edit', 'amend'])->name('admin.invoices.change');

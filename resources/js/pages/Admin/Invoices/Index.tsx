@@ -251,7 +251,8 @@ export default function InvoicesIndex() {
                         type="button"
                         className="btn btn-sm text-white"
                         style={{ background: '#7cc22b' }}
-                        onClick={() => { setCreateType(''); setCreating(true); }}
+                        // The Create Invoice form (receiver, then its service lines)
+                        onClick={() => router.visit('/admin/invoices/create')}
                     >
                         <i className="fa fa-plus me-2"></i>Create Invoice
                     </button>

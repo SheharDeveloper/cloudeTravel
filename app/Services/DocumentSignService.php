@@ -168,7 +168,11 @@ class DocumentSignService
         $lead = $booking->applications->firstWhere('relation', 'self') ?? $booking->applications->first();
         $address = $booking->client?->address;
         $customer = ! $booking->client ? ($d['customer'] ?? null) : null;
-        $to = $customer ? [
+        $to = ! empty($d['bill_to']['name']) ? [
+            // Create Invoice: the name and billing address as entered on the form
+            'name' => (string) $d['bill_to']['name'],
+            'lines' => array_values($d['bill_to']['lines'] ?? []),
+        ] : ($customer ? [
             'name' => (string) ($customer['name'] ?? ''),
             // The address as on a client's invoice, then how to reach them
             'lines' => array_values(array_filter([
@@ -181,7 +185,7 @@ class DocumentSignService
             'lines' => array_values(array_filter([
                 $address?->address, $address?->city, $address?->state, $address?->zip_code, $address?->country ?? $booking->client?->nationality,
             ])),
-        ];
+        ]);
 
         // "Issued By": the agency's own address fields, else the contact info address split on commas
         $owner = $booking->owner;

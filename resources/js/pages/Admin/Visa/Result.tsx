@@ -1,4 +1,5 @@
 import { Head, usePage } from '@inertiajs/react';
+import InvoiceDraftBanner from '@/components/InvoiceDraftBanner';
 import { ProtectedRoute } from '@/lib/ProtectedRoute';
 import VisaResultView, { type VisaResultProps } from '@/components/VisaResultView';
 import EditingBookingBanner, { type EditingBooking } from '@/components/EditingBookingBanner';
@@ -11,6 +12,7 @@ export default function VisaResult() {
 
     return (
         <ProtectedRoute>
+            <InvoiceDraftBanner />
             <Head title="Visa Requirements Result" />
             {isPreview ? (
                 // The preview opens in a new tab, so there's no page history to return to —

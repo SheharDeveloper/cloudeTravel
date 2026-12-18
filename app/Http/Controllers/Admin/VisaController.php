@@ -94,6 +94,12 @@ class VisaController extends Controller
     {
         $booking = $this->requirementsService->storeApplication($request);
 
+        // Booked from Create Invoice (Visa Services on a line): back to that invoice, with this visa on it
+        if (app(\App\Services\ManualInvoiceService::class)->attachVisaBooking($booking)) {
+            return redirect()->route('admin.invoices.create', ['resume' => 1])
+                ->with('success', "Visa booked ({$booking->invoice_number}) and added to the invoice.");
+        }
+
         return redirect()->route('admin.service-bookings.show', $booking->uid)
             ->with('success', "Booking {$booking->invoice_number} created.");
     }

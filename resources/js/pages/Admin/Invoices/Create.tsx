@@ -1,0 +1,389 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Head, router, usePage } from '@inertiajs/react';
+import toast, { Toaster } from 'react-hot-toast';
+import { ProtectedRoute } from '@/lib/ProtectedRoute';
+
+interface ClientOption { uid: string; name: string; cid?: string | null; phone?: string | null; email?: string | null; address: string }
+
+/** Bill To: type to search the clients by name, client ID, phone or email */
+function ClientSearch({ clients, value, onChange, invalid }: { clients: ClientOption[]; value: string; onChange: (uid: string) => void; invalid?: boolean }) {
+    const [open, setOpen] = useState(false);
+    const [term, setTerm] = useState('');
+    const [active, setActive] = useState(0);
+    const box = useRef<HTMLDivElement>(null);
+    const chosen = clients.find((c) => c.uid === value);
+
+    useEffect(() => {
+        const close = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
+        document.addEventListener('mousedown', close);
+        return () => document.removeEventListener('mousedown', close);
+    }, []);
+
+    const q = term.trim().toLowerCase();
+    const found = (q ? clients.filter((c) => [c.name, c.cid, c.phone, c.email].some((v) => (v ?? '').toLowerCase().includes(q))) : clients).slice(0, 50);
+
+    const pick = (c: ClientOption) => { onChange(c.uid); setTerm(''); setOpen(false); };
+    const onKey = (e: React.KeyboardEvent) => {
+        if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); setActive((a) => Math.min(a + 1, found.length - 1)); }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }
+        else if (e.key === 'Enter' && open && found[active]) { e.preventDefault(); pick(found[active]); }
+        else if (e.key === 'Escape') setOpen(false);
+    };
+
+    return (
+        <div ref={box} style={{ position: 'relative' }}>
+            <div className="input-group">
+                <span className="input-group-text bg-white"><i className="fa fa-search text-muted"></i></span>
+                <input
+                    type="text"
+                    className={`form-control ${invalid ? 'is-invalid' : ''}`}
+                    placeholder="Search client by name, client ID, phone or email"
+                    value={open ? term : (chosen ? `${chosen.name}${chosen.cid ? ` (${chosen.cid})` : ''}` : '')}
+                    onChange={(e) => { setTerm(e.target.value); setActive(0); setOpen(true); }}
+                    onFocus={() => { setTerm(''); setActive(0); setOpen(true); }}
+                    onKeyDown={onKey}
+                    autoComplete="off"
+                />
+                {value && (
+                    <button type="button" className="btn btn-outline-secondary" title="Clear" onClick={() => { onChange(''); setTerm(''); }}>
+                        <i className="fa fa-times"></i>
+                    </button>
+                )}
+            </div>
+            {open && (
+                <div className="border rounded bg-white shadow-sm" style={{ position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 1050, maxHeight: 280, overflowY: 'auto' }}>
+                    {found.length === 0 && <div className="px-3 py-2 text-muted small">No client matches "{term}"</div>}
+                    {found.map((c, i) => (
+                        <div
+                            key={c.uid}
+                            onMouseDown={(e) => { e.preventDefault(); pick(c); }}
+                            onMouseEnter={() => setActive(i)}
+                            className="px-3 py-2 border-bottom"
+                            style={{ cursor: 'pointer', background: i === active ? '#eef5fb' : c.uid === value ? '#f6faf2' : '#fff' }}
+                        >
+                            <div className="fw-semibold">{c.name}{c.cid && <span className="text-muted fw-normal small ms-2">{c.cid}</span>}</div>
+                            {(c.phone || c.email) && <div className="small text-muted">{[c.phone, c.email].filter(Boolean).join(' · ')}</div>}
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+}
+interface VisaApplicant { id: number; name: string; passport_origin: string | null; passport_number: string | null; dob: string | null }
+interface VisaLine {
+    uid: string; invoice_number: string; visa_country: string | null; visa_type: string; origin: string | null;
+    currency_symbol: string; visa_fee: number; service_charge: number; tax: number; amount: number; applicants: VisaApplicant[];
+}
+interface Line {
+    key: string;
+    service: string;
+    fields: Record<string, string>;
+    fee: string;
+    service_charge: string;
+    visa_booking?: string | null;
+}
+interface DraftState {
+    package: boolean; client: string; date: string; different_name: boolean;
+    bill_name: string; bill_address: string; lines: Line[];
+}
+interface Props {
+    clients: ClientOption[];
+    services: Record<string, string>;
+    today: string;
+    draft: DraftState | null;
+    visaLines: Record<string, VisaLine>;
+    currencySymbol: string;
+    errors: Record<string, string>;
+    flash?: { success?: string | null };
+}
+
+type FieldDef = { key: string; label: string; type?: 'text' | 'date' | 'number' };
+
+/** The fields each service line asks for (Visa comes from its visa booking) */
+const FIELDS: Record<string, FieldDef[]> = {
+    flight: [
+        { key: 'airline', label: 'Airline' }, { key: 'flight_no', label: 'Flight No.' }, { key: 'pnr', label: 'PNR' },
+        { key: 'from', label: 'From' }, { key: 'to', label: 'To' },
+        { key: 'departure_date', label: 'Departure Date', type: 'date' }, { key: 'return_date', label: 'Return Date', type: 'date' },
+        { key: 'passengers', label: 'Passengers', type: 'number' },
+    ],
+    hotel: [
+        { key: 'hotel_name', label: 'Hotel Name' }, { key: 'city', label: 'City / Country' }, { key: 'board', label: 'Board Basis' },
+        { key: 'check_in', label: 'Check-in', type: 'date' }, { key: 'check_out', label: 'Check-out', type: 'date' },
+        { key: 'rooms', label: 'Rooms', type: 'number' }, { key: 'passengers', label: 'Guests', type: 'number' },
+    ],
+    insurance: [
+        { key: 'provider', label: 'Insurance Provider' }, { key: 'policy_no', label: 'Policy No.' },
+        { key: 'start_date', label: 'Cover From', type: 'date' }, { key: 'end_date', label: 'Cover To', type: 'date' },
+        { key: 'passengers', label: 'Persons', type: 'number' },
+    ],
+    sightseeing: [
+        { key: 'description', label: 'Tour / Sightseeing' }, { key: 'city', label: 'City' },
+        { key: 'date', label: 'Date', type: 'date' }, { key: 'passengers', label: 'Persons', type: 'number' },
+    ],
+    local_transport: [
+        { key: 'description', label: 'Transport' }, { key: 'pickup', label: 'Pick-up' }, { key: 'drop_off', label: 'Drop-off' },
+        { key: 'date', label: 'Date', type: 'date' }, { key: 'passengers', label: 'Persons', type: 'number' },
+    ],
+    other: [
+        { key: 'description', label: 'Description' }, { key: 'date', label: 'Date', type: 'date' },
+        { key: 'passengers', label: 'Persons', type: 'number' },
+    ],
+    car_rental: [
+        { key: 'car_type', label: 'Car Type' }, { key: 'pickup', label: 'Pick-up' }, { key: 'drop_off', label: 'Drop-off' },
+        { key: 'start_date', label: 'From', type: 'date' }, { key: 'end_date', label: 'To', type: 'date' },
+    ],
+};
+
+const FEE_LABEL: Record<string, string> = { flight: 'Fare', hotel: 'Hotel Cost', insurance: 'Premium' };
+
+const newLine = (): Line => ({ key: `l${Date.now()}${Math.random().toString(36).slice(2, 6)}`, service: '', fields: {}, fee: '', service_charge: '' });
+const num = (v: string | number | undefined | null) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+
+/**
+ * Invoices → Create Invoice: the receiver (Bill To), then one card per service.
+ * Choosing "Visa Services" opens the visa steps; the booked visa comes back as
+ * that card, on this same invoice.
+ */
+export default function CreateInvoice() {
+    const { clients, services, today, draft, visaLines, currencySymbol, errors, flash } = usePage().props as unknown as Props;
+
+    const [isPackage, setIsPackage] = useState(draft?.package ?? false);
+    const [client, setClient] = useState(draft?.client ?? '');
+    const [date, setDate] = useState(draft?.date ?? today);
+    const [differentName, setDifferentName] = useState(draft?.different_name ?? false);
+    const [billName, setBillName] = useState(draft?.bill_name ?? '');
+    const [billAddress, setBillAddress] = useState(draft?.bill_address ?? '');
+    const [lines, setLines] = useState<Line[]>(draft?.lines?.length ? draft.lines.map((l) => ({ ...newLine(), ...l, fields: l.fields ?? {} })) : [newLine()]);
+    const [applicantOf, setApplicantOf] = useState<Record<string, number>>({});
+    const [showTotals, setShowTotals] = useState(false);
+    const [saving, setSaving] = useState(false);
+
+    useEffect(() => { if (flash?.success) toast.success(flash.success); }, [flash?.success]);
+    useEffect(() => {
+        const list = Object.values(errors ?? {});
+        if (list.length) toast.error(list.join('\n'), { duration: 7000 });
+    }, [errors]);
+
+    const state = (): DraftState => ({
+        package: isPackage, client, date, different_name: differentName, bill_name: billName, bill_address: billAddress, lines,
+    });
+
+    // The client's address fills the billing address (it can be changed)
+    const chooseClient = (uid: string) => {
+        setClient(uid);
+        const c = clients.find((x) => x.uid === uid);
+        setBillAddress(c?.address ?? '');
+    };
+
+    const updateLine = (key: string, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+    const updateField = (key: string, field: string, value: string) =>
+        setLines((ls) => ls.map((l) => (l.key === key ? { ...l, fields: { ...l.fields, [field]: value } } : l)));
+    const removeLine = (key: string) => setLines((ls) => (ls.length > 1 ? ls.filter((l) => l.key !== key) : [newLine()]));
+
+    // Visa Services: keep this form and open the visa steps (the booked visa comes back here)
+    const chooseService = (line: Line, service: string) => {
+        if (service === 'visa' && !line.visa_booking) {
+            const next = lines.map((l) => (l.key === line.key ? { ...l, service: 'visa', fields: {}, fee: '', service_charge: '' } : l));
+            router.post('/admin/invoices/create/visa', { state: { ...state(), lines: next } as any });
+            return;
+        }
+        updateLine(line.key, { service, fields: {}, fee: '', service_charge: '', visa_booking: null });
+    };
+
+    // Each line's amounts (a visa line: its booking's)
+    const lineTotals = (l: Line) => {
+        const visa = l.visa_booking ? visaLines[l.visa_booking] : null;
+        if (visa) return { fee: visa.visa_fee, charge: visa.service_charge, tax: visa.tax, amount: visa.amount };
+        const fee = num(l.fee), charge = num(l.service_charge);
+        return { fee, charge, tax: 0, amount: fee + charge };
+    };
+    const totals = useMemo(() => lines.filter((l) => l.service).reduce((t, l) => {
+        const x = lineTotals(l);
+        return { fee: t.fee + x.fee, charge: t.charge + x.charge, tax: t.tax + x.tax, amount: t.amount + x.amount };
+    }, { fee: 0, charge: 0, tax: 0, amount: 0 }), [lines, visaLines]);
+
+    const symbol = Object.values(visaLines)[0]?.currency_symbol ?? currencySymbol;
+    const money = (v: number) => `${symbol}${v.toFixed(2)}`;
+
+    const save = () => {
+        if (!client) { toast.error('Choose the receiver (Bill To).'); return; }
+        const used = lines.filter((l) => l.service);
+        if (!used.length) { toast.error('Add at least one service.'); return; }
+        if (used.some((l) => l.service === 'visa' && !l.visa_booking)) { toast.error('Book the visa for the Visa Services line first.'); return; }
+        setSaving(true);
+        router.post('/admin/invoices/create', {
+            package: isPackage, client, date, different_name: differentName, bill_name: billName, bill_address: billAddress,
+            lines: used.map((l) => ({ service: l.service, visa_booking: l.visa_booking ?? null, fields: l.fields, fee: l.fee || 0, service_charge: l.service_charge || 0 })),
+        } as any, { onFinish: () => setSaving(false) });
+    };
+
+    const label = (text: string) => <label className="form-label small mb-1">{text}</label>;
+
+    return (
+        <ProtectedRoute>
+            <Head title="Create Invoice" />
+            <Toaster position="top-right" />
+
+            <div className="page-title mb-4">
+                <nav aria-label="breadcrumb">
+                    <ol className="breadcrumb">
+                        <li><h1>Invoice</h1></li>
+                        <li className="breadcrumb-item"><a href="/dashboard"><i className="fa fa-home me-2"></i>Home</a></li>
+                        <li className="breadcrumb-item"><a href="/admin/invoices">Invoice</a></li>
+                        <li className="breadcrumb-item active">Create Invoice</li>
+                    </ol>
+                </nav>
+            </div>
+
+            {/* Receiver */}
+            <div className="card mb-3" style={{ height: 'auto', borderTop: '3px solid #3c8dbc' }}>
+                <div className="card-body">
+                    <h4 className="text-center text-primary fw-normal pb-3 mb-3 border-bottom">Create Invoice</h4>
+
+                    <div className="mb-2">
+                        <label className="me-3 fw-bold"><input type="radio" className="me-1" checked={isPackage} onChange={() => setIsPackage(true)} />Package</label>
+                        <label className="fw-bold"><input type="radio" className="me-1" checked={!isPackage} onChange={() => setIsPackage(false)} />NonPackage</label>
+                    </div>
+                    <h5 className="mb-3">To,</h5>
+                    <h5 className="mb-3">RECEIVER (BILL TO)</h5>
+
+                    <div className="row g-3">
+                        <div className="col-md-8">
+                            <ClientSearch clients={clients} value={client} onChange={chooseClient} invalid={Boolean(errors?.client)} />
+                            {clients.length === 0 && <div className="form-text">No clients yet. Add one under Clients Management first.</div>}
+                            <label className="mt-2 d-block">
+                                <input type="checkbox" className="me-1" checked={differentName} onChange={(e) => setDifferentName(e.target.checked)} />
+                                Create invoice for Different Name
+                            </label>
+                            {differentName && (
+                                <input type="text" className={`form-control mt-1 ${errors?.bill_name ? 'is-invalid' : ''}`} placeholder="NAME ON THE INVOICE"
+                                    value={billName} onChange={(e) => setBillName(e.target.value)} />
+                            )}
+                            <textarea className="form-control mt-2" rows={5} placeholder="ENTER BILLING ADDRESS" value={billAddress} onChange={(e) => setBillAddress(e.target.value)} />
+                        </div>
+                        <div className="col-md-4">
+                            <input type="date" className="form-control" value={date} onChange={(e) => setDate(e.target.value)} />
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {/* Service lines */}
+            {lines.map((line) => {
+                const visa = line.visa_booking ? visaLines[line.visa_booking] : null;
+                const chosenApplicant = visa ? (visa.applicants.find((a) => a.id === applicantOf[line.key]) ?? visa.applicants[0]) : null;
+                const t = lineTotals(line);
+
+                return (
+                    <div key={line.key} className="card mb-3" style={{ height: 'auto', borderTop: '3px solid #3c8dbc' }}>
+                        <div className="card-body">
+                            <div className="row g-3">
+                                <div className="col-md-4">
+                                    {label('Select Service')}
+                                    <select className="form-select" value={line.service} onChange={(e) => chooseService(line, e.target.value)} disabled={Boolean(visa)}>
+                                        <option value="">--select--</option>
+                                        {Object.entries(services).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+                                    </select>
+                                </div>
+
+                                {/* Visa: the booked visa (from the visa steps) */}
+                                {line.service === 'visa' && visa && (
+                                    <>
+                                        <div className="col-md-4">
+                                            {label('Visa Applicant')}
+                                            <select className="form-select" value={chosenApplicant?.id ?? ''} onChange={(e) => setApplicantOf({ ...applicantOf, [line.key]: Number(e.target.value) })}>
+                                                {visa.applicants.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                                            </select>
+                                        </div>
+                                        <div className="col-md-4 d-flex align-items-end">
+                                            <span className="badge bg-light text-dark border">Visa booking {visa.invoice_number} · {visa.applicants.length} applicant(s)</span>
+                                        </div>
+                                        <div className="col-md-3">{label('Name Of Visa Applicant')}<input className="form-control" readOnly value={chosenApplicant?.name ?? ''} /></div>
+                                        <div className="col-md-3">{label('Passport Origin')}<input className="form-control" readOnly value={chosenApplicant?.passport_origin ?? ''} /></div>
+                                        <div className="col-md-3">{label('Passport No.')}<input className="form-control" readOnly value={chosenApplicant?.passport_number ?? ''} /></div>
+                                        <div className="col-md-3">{label('Passport Member DOB')}<input className="form-control" readOnly value={chosenApplicant?.dob ?? ''} /></div>
+                                        <div className="col-md-4">{label('Visa Country')}<input className="form-control" readOnly value={visa.visa_country ?? ''} /></div>
+                                        <div className="col-md-4">{label('Visa Type')}<input className="form-control" readOnly value={visa.visa_type} /></div>
+                                        <div className="col-md-4">{label('Visa Fee')}<input className="form-control" readOnly value={visa.visa_fee.toFixed(2)} /></div>
+                                        <div className="col-md-4">{label('Service Charge')}<input className="form-control" readOnly value={visa.service_charge.toFixed(2)} /></div>
+                                        {visa.tax > 0 && <div className="col-md-4">{label('VAT')}<input className="form-control" readOnly value={visa.tax.toFixed(2)} /></div>}
+                                        <div className="col-md-4">{label('Amount')}<input className="form-control bg-light" readOnly value={visa.amount.toFixed(2)} /></div>
+                                    </>
+                                )}
+                                {line.service === 'visa' && !visa && (
+                                    <div className="col-md-8 d-flex align-items-end">
+                                        <div className="alert alert-info small mb-0 w-100">Opening the visa steps… the booked visa is added to this invoice.</div>
+                                    </div>
+                                )}
+
+                                {/* Other services: their fields, then the amounts */}
+                                {line.service && line.service !== 'visa' && (
+                                    <>
+                                        {(FIELDS[line.service] ?? FIELDS.other).map((f) => (
+                                            <div key={f.key} className="col-md-4">
+                                                {label(f.label)}
+                                                <input
+                                                    type={f.type ?? 'text'}
+                                                    min={f.type === 'number' ? 0 : undefined}
+                                                    className="form-control"
+                                                    value={line.fields[f.key] ?? ''}
+                                                    onChange={(e) => updateField(line.key, f.key, e.target.value)}
+                                                />
+                                            </div>
+                                        ))}
+                                        <div className="col-md-4">
+                                            {label(FEE_LABEL[line.service] ?? 'Cost')}
+                                            <input type="number" min={0} step="0.01" className="form-control" value={line.fee} onChange={(e) => updateLine(line.key, { fee: e.target.value })} />
+                                        </div>
+                                        <div className="col-md-4">
+                                            {label('Service Charge')}
+                                            <input type="number" min={0} step="0.01" className="form-control" value={line.service_charge} onChange={(e) => updateLine(line.key, { service_charge: e.target.value })} />
+                                        </div>
+                                        <div className="col-md-4">
+                                            {label('Amount')}
+                                            <input className="form-control bg-light" readOnly value={t.amount.toFixed(2)} />
+                                        </div>
+                                    </>
+                                )}
+                            </div>
+                            <div className="text-end mt-3">
+                                <button type="button" className="btn btn-danger btn-sm" onClick={() => removeLine(line.key)}>Remove</button>
+                            </div>
+                        </div>
+                    </div>
+                );
+            })}
+
+            <div className="text-center mb-3">
+                <button type="button" className="btn btn-success" style={{ background: '#7cc520', borderColor: '#7cc520' }} onClick={() => setLines((ls) => [...ls, newLine()])}>
+                    ADD SERVICE
+                </button>
+            </div>
+
+            {/* Final value, then save */}
+            <div className="card" style={{ height: 'auto', borderTop: '3px solid #3c8dbc' }}>
+                <div className="card-body text-center">
+                    <button type="button" className="btn btn-info text-white" onClick={() => setShowTotals(true)}>Calculate Final Value</button>
+
+                    {showTotals && (
+                        <div className="mt-3 mx-auto" style={{ maxWidth: 420 }}>
+                            <table className="table table-sm mb-3 text-start">
+                                <tbody>
+                                    <tr><td>Fees</td><td className="text-end">{money(totals.fee)}</td></tr>
+                                    <tr><td>Service Charges</td><td className="text-end">{money(totals.charge)}</td></tr>
+                                    {totals.tax > 0 && <tr><td>VAT</td><td className="text-end">{money(totals.tax)}</td></tr>}
+                                    <tr className="fw-bold"><td>Final Value</td><td className="text-end">{money(totals.amount)}</td></tr>
+                                </tbody>
+                            </table>
+                            <button type="button" className="btn btn-primary px-4" disabled={saving} onClick={save}>
+                                {saving ? 'Saving…' : 'Save Invoice'}
+                            </button>
+                        </div>
+                    )}
+                </div>
+            </div>
+        </ProtectedRoute>
+    );
+}

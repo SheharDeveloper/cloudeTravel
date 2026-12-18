@@ -1,4 +1,5 @@
 import { Head, usePage } from '@inertiajs/react';
+import InvoiceDraftBanner from '@/components/InvoiceDraftBanner';
 import { ProtectedRoute } from '@/lib/ProtectedRoute';
 import VisaRequirementsSearch, { type VisaRequirementsProps } from '@/components/VisaRequirementsSearch';
 import EditingBookingBanner, { type EditingBooking } from '@/components/EditingBookingBanner';
@@ -15,6 +16,7 @@ export default function VisaSearch() {
 
     return (
         <ProtectedRoute>
+            <InvoiceDraftBanner />
             <Head title="Visa Requirements" />
             <div className="page-title mb-4">
                 <nav aria-label="breadcrumb">

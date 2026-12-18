@@ -92,6 +92,9 @@ class HandleInertiaRequests extends Middleware
             // /{slug}/... (RewriteTenantPathPrefix) — null everywhere else.
             'tenantPath' => fn () => $request->attributes->get('tenant_path'),
 
+            // Create Invoice is waiting for a visa to be booked (the visa pages show a banner)
+            'invoiceDraftOpen' => fn () => (bool) $request->session()->get('invoice_draft'),
+
             // Set while an impersonation session is active, so the layout
             // can show a persistent "return to my account" banner.
             'impersonating' => fn () => $request->session()->has('impersonator_id')

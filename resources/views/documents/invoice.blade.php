@@ -589,6 +589,63 @@
             @endforeach
         </tbody>
     </table>
+    @elseif($booking->service === 'manual')
+    {{-- Create Invoice: one row per service line (a visa line: its applicants, route and visa) --}}
+    @php
+        $fieldLabels = [
+            'airline' => 'Airline', 'flight_no' => 'Flight No', 'from' => 'From', 'to' => 'To',
+            'departure_date' => 'Departure', 'return_date' => 'Return', 'pnr' => 'PNR',
+            'hotel_name' => 'Hotel', 'city' => 'City', 'check_in' => 'Check-in', 'check_out' => 'Check-out',
+            'rooms' => 'Rooms', 'board' => 'Board', 'provider' => 'Provider', 'policy_no' => 'Policy No',
+            'start_date' => 'From', 'end_date' => 'To', 'description' => 'Description', 'date' => 'Date',
+            'pickup' => 'Pick-up', 'drop_off' => 'Drop-off', 'car_type' => 'Car', 'passengers' => 'Persons',
+            'visa_country' => 'Country', 'visa_type' => 'Visa',
+        ];
+        $manualItems = $details['items'] ?? [];
+        $manualTax = collect($manualItems)->sum('tax') > 0;
+    @endphp
+    <div class="section-header">{{ !empty($details['package']) ? 'PACKAGE SERVICES' : 'SERVICES' }}</div>
+    <table class="table">
+        <thead>
+            <tr>
+                <th>SERVICE</th>
+                <th>DETAILS</th>
+                <th>FEES</th>
+                <th>SERVICE CHARGE</th>
+                @if($manualTax)
+                    <th>VAT CHARGE</th>
+                @endif
+                <th>AMOUNT</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach($manualItems as $item)
+                <tr>
+                    <td>{{ strtoupper($item['label'] ?? $item['service']) }}</td>
+                    <td>
+                        @if(($item['service'] ?? '') === 'visa')
+                            @foreach($item['applicants'] ?? [] as $applicant)
+                                {{ strtoupper($applicant['name'] ?? '') }}@if(!empty($applicant['passport_number'])) ({{ strtoupper($applicant['passport_number']) }})@endif<br>
+                            @endforeach
+                            {{ strtoupper($item['fields']['visa_country'] ?? '') }} · {{ strtoupper($item['fields']['visa_type'] ?? '') }}
+                        @else
+                            @foreach(($item['fields'] ?? []) as $key => $value)
+                                @if($value !== '' && $value !== null)
+                                    <strong>{{ strtoupper($fieldLabels[$key] ?? str_replace('_', ' ', $key)) }}:</strong> {{ strtoupper($value) }}<br>
+                                @endif
+                            @endforeach
+                        @endif
+                    </td>
+                    <td>{{ $currency }}{{ number_format((float) ($item['fee'] ?? 0), 2) }}</td>
+                    <td>{{ $currency }}{{ number_format((float) ($item['service_charge'] ?? 0), 2) }}</td>
+                    @if($manualTax)
+                        <td>{{ $currency }}{{ number_format((float) ($item['tax'] ?? 0), 2) }}</td>
+                    @endif
+                    <td>{{ $currency }}{{ number_format((float) ($item['amount'] ?? 0), 2) }}</td>
+                </tr>
+            @endforeach
+        </tbody>
+    </table>
     @endif
 
     <h5 style="text-align: right; margin-top: 15px;"><strong>Total: <span class="text-light-blue">{{ $currency }}{{ number_format($price, 2) }}</span></strong></h5>

@@ -75,6 +75,8 @@ class ServiceBookingController extends Controller
         $bookings = $this->owned()
             // Quote invoices live on their quote's Invoice tab, not in this list
             ->where('service', '!=', \App\Services\TravelQuote\QuoteInvoiceService::SERVICE)
+            // Create Invoice invoices are invoices (Invoices page), not bookings
+            ->where('service', '!=', \App\Services\ManualInvoiceService::SERVICE)
             ->with('client:id,uid,name,email')
             ->withCount('applications')
             ->when($filters['service'] !== '', fn ($q) => $q->where('service', $filters['service']))
