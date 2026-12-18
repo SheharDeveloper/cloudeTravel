@@ -22,6 +22,9 @@ createInertiaApp({
             case name === 'Public/QuotePreview':
             case name === 'Public/DocumentSign':
             case name === 'Public/SharedApplication':
+            // The logins draw their own full-screen 3D layout
+            case name === 'auth/login':
+            case name === 'auth/agency-login':
                 return null;
             case name === 'home':
             case name === 'AllOffers':
