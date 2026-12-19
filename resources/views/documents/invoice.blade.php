@@ -602,8 +602,133 @@
             'visa_country' => 'Country', 'visa_type' => 'Visa',
         ];
         $manualItems = $details['items'] ?? [];
-        $manualTax = collect($manualItems)->sum('tax') > 0;
+        $otherTax = collect($manualItems)->reject(fn ($i) => ($i['service'] ?? '') === 'flight' && !empty($i['flight']))->sum('tax') > 0;
     @endphp
+    @php
+        $isFlightBlock = fn ($item) => ($item['service'] ?? '') === 'flight' && !empty($item['flight']);
+        $flightItems = collect($manualItems)->filter($isFlightBlock)->values();
+        $otherItems = collect($manualItems)->reject($isFlightBlock)->values();
+        $segFilled = fn ($seg) => trim(($seg['airline'] ?? '').($seg['flight_no'] ?? '').($seg['from'] ?? '').($seg['to'] ?? '')) !== '';
+        $flWhen = fn ($v) => $v ? \Illuminate\Support\Carbon::parse($v)->format('d/m/Y h:i A') : '';
+        $flDate = fn ($v) => $v ? \Illuminate\Support\Carbon::parse($v)->format('d/m/Y') : '';
+        $journeyLabels = ['one_way' => 'ONE WAY', 'return' => 'RETURN', 'round_trip' => 'RETURN', 'multi_city' => 'MULTI CITY'];
+    @endphp
+
+    {{-- Flights: passengers, references, then each segment (like an airline itinerary) --}}
+    @foreach($flightItems as $item)
+        @php
+            $fl = $item['flight'];
+            $journeyKey = $fl['journey'] ?? 'one_way';
+            $segmentRows = collect(['outbound', 'inbound'])
+                ->flatMap(function ($dir) use ($fl, $segFilled) {
+                    $list = collect($fl[$dir] ?? []);
+                    $stops = max(0, $list->count() - 1); // stops on that direction
+                    return $list->filter($segFilled)->map(fn ($seg) => $seg + ['_stops' => $stops, '_dir' => $dir]);
+                })->values();
+            $refs = array_filter([
+                'AIRLINE REF.' => $fl['airline_ref'] ?? '',
+                'PNR' => $fl['pnr'] ?? '',
+                'UN PNR' => $fl['universal_pnr'] ?? '',
+                'E-TICKET' => $fl['eticket'] ?? '',
+                'BOOKING DATE' => $flDate($fl['booking_date'] ?? ''),
+            ]);
+        @endphp
+        <div class="section-header">FLIGHT</div>
+
+        <p style="margin: 6px 0 4px; font-weight: 700; font-size: 12px;">1. Passenger Details</p>
+        <table class="table">
+            <thead>
+                <tr>
+                    <th style="width: 50px;">S#</th>
+                    <th>PAX TYPE</th>
+                    <th>FIRST NAME / TITLE</th>
+                    <th>LAST NAME</th>
+                    @if(collect($fl['passengers'] ?? [])->contains(fn ($p) => !empty($p['ticket_no'])))
+                        <th>TICKET NO</th>
+                    @endif
+                </tr>
+            </thead>
+            <tbody>
+                @foreach($fl['passengers'] ?? [] as $n => $p)
+                    <tr>
+                        <td>{{ $n + 1 }}@if($n === 0) *@endif</td>
+                        <td>{{ strtoupper($p['pax_type'] ?? 'ADULT') }}</td>
+                        <td>{{ strtoupper(trim(($p['first_name'] ?? '').(!empty($p['title']) ? ' / '.$p['title'] : ''))) }}</td>
+                        <td>{{ strtoupper($p['last_name'] ?? '') }}</td>
+                        @if(collect($fl['passengers'] ?? [])->contains(fn ($x) => !empty($x['ticket_no'])))
+                            <td>{{ strtoupper($p['ticket_no'] ?? '') }}</td>
+                        @endif
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+        <p style="font-size: 10px; margin: -6px 0 12px;">Note :- * denotes the lead passenger</p>
+
+        <p style="margin: 10px 0 2px; font-weight: 700; font-size: 12px;">FLIGHT DETAILS ({{ $journeyLabels[$journeyKey] ?? 'ONE WAY' }})</p>
+        @if($refs)
+            <p style="font-size: 11px; margin: 0 0 6px;">
+                @foreach($refs as $refLabel => $refValue)
+                    @if(!$loop->first) &nbsp;|&nbsp; @endif<strong>{{ $refLabel }} :</strong> {{ strtoupper($refValue) }}
+                @endforeach
+            </p>
+        @endif
+
+        @if($segmentRows->isNotEmpty())
+            <table class="table" style="font-size: 11px;">
+                <thead>
+                    <tr>
+                        <th>AIRLINE</th>
+                        <th>DEPARTURE</th>
+                        <th>ARRIVAL</th>
+                        <th>CLASS</th>
+                        <th>BAGGAGE</th>
+                        <th>DURATION</th>
+                        @if($journeyKey !== 'multi_city')
+                            <th>STOPS</th>
+                        @endif
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach($segmentRows as $seg)
+                        <tr>
+                            <td>
+                                {{ strtoupper($seg['airline'] ?? '') }}
+                                @if(!empty($seg['flight_no']))<br>FLIGHT NO :- {{ strtoupper($seg['flight_no']) }}@endif
+                            </td>
+                            <td>
+                                {{ $seg['from'] ?? '' }}
+                                @if(!empty($seg['from_country']))<br>{{ strtoupper($seg['from_country']) }}@endif
+                                @if(!empty($seg['departure']))<br>{{ $flWhen($seg['departure']) }}@endif
+                                <br>TERMINAL :- {{ ($seg['from_terminal'] ?? '') !== '' ? $seg['from_terminal'] : '-' }}
+                            </td>
+                            <td>
+                                {{ $seg['to'] ?? '' }}
+                                @if(!empty($seg['to_country']))<br>{{ strtoupper($seg['to_country']) }}@endif
+                                @if(!empty($seg['arrival']))<br>{{ $flWhen($seg['arrival']) }}@endif
+                                <br>TERMINAL :- {{ ($seg['to_terminal'] ?? '') !== '' ? $seg['to_terminal'] : '-' }}
+                            </td>
+                            <td>{{ strtoupper($seg['travel_class'] ?? '') }}</td>
+                            <td>{{ ($seg['baggage'] ?? '') !== '' ? strtoupper($seg['baggage']) : '-' }}</td>
+                            <td>{{ ($seg['duration'] ?? '') !== '' ? $seg['duration'] : '-' }}</td>
+                            @if($journeyKey !== 'multi_city')
+                                <td>{{ $seg['_stops'] }}</td>
+                            @endif
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        @endif
+
+        <p style="text-align: right; font-size: 12px; margin: 0 0 18px;">
+            @if((float) ($item['service_charge'] ?? 0) > 0)
+                Fare: {{ $currency }}{{ number_format((float) ($item['fee'] ?? 0), 2) }} &nbsp;·&nbsp;
+                Service Charge: {{ $currency }}{{ number_format((float) $item['service_charge'], 2) }} &nbsp;·&nbsp;
+            @endif
+            <strong>Total: <span class="text-light-blue">{{ $currency }}{{ number_format((float) ($item['amount'] ?? 0), 2) }}</span></strong>
+        </p>
+    @endforeach
+
+    @if($otherItems->isNotEmpty())
     <div class="section-header">{{ !empty($details['package']) ? 'PACKAGE SERVICES' : 'SERVICES' }}</div>
     <table class="table">
         <thead>
@@ -612,14 +737,14 @@
                 <th>DETAILS</th>
                 <th>FEES</th>
                 <th>SERVICE CHARGE</th>
-                @if($manualTax)
+                @if($otherTax)
                     <th>VAT CHARGE</th>
                 @endif
                 <th>AMOUNT</th>
             </tr>
         </thead>
         <tbody>
-            @foreach($manualItems as $item)
+            @foreach($otherItems as $item)
                 <tr>
                     <td>{{ strtoupper($item['label'] ?? $item['service']) }}</td>
                     <td>
@@ -638,7 +763,7 @@
                     </td>
                     <td>{{ $currency }}{{ number_format((float) ($item['fee'] ?? 0), 2) }}</td>
                     <td>{{ $currency }}{{ number_format((float) ($item['service_charge'] ?? 0), 2) }}</td>
-                    @if($manualTax)
+                    @if($otherTax)
                         <td>{{ $currency }}{{ number_format((float) ($item['tax'] ?? 0), 2) }}</td>
                     @endif
                     <td>{{ $currency }}{{ number_format((float) ($item['amount'] ?? 0), 2) }}</td>
@@ -646,6 +771,7 @@
             @endforeach
         </tbody>
     </table>
+    @endif
     @endif
 
     <h5 style="text-align: right; margin-top: 15px;"><strong>Total: <span class="text-light-blue">{{ $currency }}{{ number_format($price, 2) }}</span></strong></h5>

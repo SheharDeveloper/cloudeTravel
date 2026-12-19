@@ -365,7 +365,10 @@ class InvoiceService
                     fn ($q) => $q->whereNull('details->refund')))
             // A visa booking billed on a Create Invoice invoice is listed as that invoice, not twice
             ->whereNull('details->combined_invoice')
-            ->when(isset(self::SERVICES[$service]), fn ($q) => $q->where('service', $service))
+            // a service filter also finds Create Invoice invoices that have a line of that service
+            ->when(isset(self::SERVICES[$service]), fn ($q) => $q->where(fn ($w) => $w->where('service', $service)
+                ->when($service !== 'manual', fn ($w) => $w->orWhere(fn ($m) => $m->where('service', 'manual')
+                    ->whereJsonContains('details->items', ['service' => $service])))))
             ->when(! empty($filters['start']), fn ($q) => $q->whereDate($dateColumn, '>=', $filters['start']))
             ->when(! empty($filters['end']), fn ($q) => $q->whereDate($dateColumn, '<=', $filters['end']))
             ->when($search !== '', function ($q) use ($search) {
@@ -434,7 +437,10 @@ class InvoiceService
             'invoice_number' => $b->invoice_number,
             'invoice_date' => $b->created_at?->toIso8601String(),
             'service' => $b->service,
-            'service_name' => self::SERVICES[$b->service] ?? ucfirst($b->service),
+            // Create Invoice: named after its services ("Flight", "Flight, Hotel"), not "Multiple Services"
+            'service_name' => $b->service === 'manual' && ! empty($d['items'])
+                ? collect($d['items'])->map(fn ($i) => $i['label'] ?? (self::SERVICES[$i['service'] ?? ''] ?? ucfirst((string) ($i['service'] ?? ''))))->filter()->unique()->implode(', ')
+                : (self::SERVICES[$b->service] ?? ucfirst($b->service)),
             'description' => match ($b->service) {
                 'visa' => trim(implode(' · ', array_filter([$d['visa_name'] ?? null, $d['visa_type'] ?? null]))),
                 default => $d['title'] ?? null,
@@ -446,7 +452,10 @@ class InvoiceService
             // Every application on the booking: one invoice covers them all (a B2B invoice: those of the agency's booking)
             'applicants' => $b->applications->isNotEmpty()
                 ? $b->applications->map(fn ($a) => trim("{$a->first_name} {$a->last_name}"))->values()->all()
-                : ($d['b2b']['applicants'] ?? collect($d['items'] ?? [])->flatMap(fn ($i) => collect($i['applicants'] ?? [])->pluck('name'))->values()->all()),
+                : ($d['b2b']['applicants'] ?? collect($d['items'] ?? [])->flatMap(fn ($i) => collect($i['applicants'] ?? [])->pluck('name')
+                    // a flight line: its passengers
+                    ->merge(collect($i['flight']['passengers'] ?? [])->map(fn ($p) => trim(($p['first_name'] ?? '').' '.($p['last_name'] ?? '')))))
+                    ->filter()->unique()->values()->all()),
             // B2B invoice: the superadmin billed an agency; locked (no edit / amendment / refund)
             'b2b' => ! empty($d['b2b']) ? ['agency' => $d['b2b']['agency_name'] ?? null, 'booking_invoice' => $d['b2b']['booking_invoice'] ?? null] : null,
             'locked' => ! empty($d['b2b']),

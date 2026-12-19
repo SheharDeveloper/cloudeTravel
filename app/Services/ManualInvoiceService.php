@@ -7,6 +7,7 @@ use App\Models\Client;
 use App\Models\ServiceBooking;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -107,6 +108,19 @@ class ManualInvoiceService
                     $c->address?->address, $c->address?->city, $c->address?->state,
                     $c->address?->zip_code, $c->nationality, $c->address?->country,
                 ])),
+                // Flight passengers: "Self" fills these, "Family" lists the members
+                'self' => [
+                    'title' => (string) $c->title,
+                    'first_name' => (string) ($c->first_name ?: Str::before(trim((string) $c->name), ' ')),
+                    'last_name' => (string) ($c->last_name ?: (str_contains(trim((string) $c->name), ' ') ? Str::after(trim((string) $c->name), ' ') : '')),
+                    'dob' => $c->dob?->format('Y-m-d') ?? '',
+                ],
+                'family' => $c->familyMembers->map(fn ($m) => [
+                    'id' => $m->id,
+                    'name' => (string) $m->name,
+                    'relation' => (string) $m->relation,
+                    'dob' => $m->dob?->format('Y-m-d') ?? '',
+                ])->values()->all(),
             ])->values()->all();
     }
 
@@ -194,8 +208,31 @@ class ManualInvoiceService
                 continue;
             }
 
-            $fee = round((float) ($line['fee'] ?? 0), 2);
             $charge = round((float) ($line['service_charge'] ?? 0), 2);
+
+            // Flight: journey, segments and passengers; its fare is the passengers' fare sell
+            if ($service === 'flight' && is_array($line['flight'] ?? null)) {
+                $flight = $this->flightData($line['flight']);
+                if (! $flight['passengers']) {
+                    throw ValidationException::withMessages(["lines.{$i}.flight" => 'Add at least one passenger (first name) to the flight.']);
+                }
+                $fee = round(collect($flight['passengers'])->sum('fare_sell'), 2);
+                $items[] = [
+                    'service' => $service,
+                    'label' => $allowed[$service],
+                    'fields' => $this->flightSummary($flight),
+                    'flight' => $flight,
+                    'passengers' => count($flight['passengers']),
+                    'cost' => round(collect($flight['passengers'])->sum('fare_cost'), 2),
+                    'fee' => $fee,
+                    'service_charge' => $charge,
+                    'tax' => 0,
+                    'amount' => round($fee + $charge, 2),
+                ];
+                continue;
+            }
+
+            $fee = round((float) ($line['fee'] ?? 0), 2);
             $items[] = [
                 'service' => $service,
                 'label' => $allowed[$service],
@@ -264,6 +301,66 @@ class ManualInvoiceService
     }
 
     /* ---------- Helpers ---------- */
+
+    /** A flight line as typed, kept to known keys: up to 5 segments each way, passengers with a first name */
+    private function flightData(array $f): array
+    {
+        $text = fn ($v, int $max = 120) => mb_substr(trim(is_scalar($v) ? (string) $v : ''), 0, $max);
+        $segKeys = ['airline', 'flight_no', 'from', 'from_country', 'from_terminal', 'departure', 'to', 'to_country', 'to_terminal', 'arrival', 'duration', 'baggage', 'travel_class'];
+        $journey = match ($f['journey'] ?? '') {
+            'return', 'round_trip' => 'return',
+            'multi_city' => 'multi_city',
+            default => 'one_way',
+        };
+        $segments = fn ($list) => collect(is_array($list) ? $list : [])->take($journey === 'multi_city' ? 8 : 5)
+            ->map(fn ($seg) => collect($segKeys)->mapWithKeys(fn ($k) => [$k => $text(is_array($seg) ? ($seg[$k] ?? '') : '')])->all())
+            ->values()->all();
+
+        return [
+            'journey' => $journey,
+            'stops' => $journey === 'multi_city' ? 0 : max(0, min(4, (int) ($f['stops'] ?? 0))),
+            'universal_pnr' => $text($f['universal_pnr'] ?? ''),
+            'pnr' => $text($f['pnr'] ?? ''),
+            'eticket' => $text($f['eticket'] ?? ''),
+            'booking_date' => $text($f['booking_date'] ?? '', 10),
+            'airline_ref' => $text($f['airline_ref'] ?? ''),
+            'outbound' => $segments($f['outbound'] ?? []),
+            'inbound' => $journey === 'return' ? $segments($f['inbound'] ?? []) : [],
+            'passengers' => collect(is_array($f['passengers'] ?? null) ? $f['passengers'] : [])
+                ->filter(fn ($p) => is_array($p) && trim((string) ($p['first_name'] ?? '')) !== '')
+                ->take(50)
+                ->map(fn ($p) => [
+                    'source' => in_array($p['source'] ?? '', ['self', 'family', 'other'], true) ? $p['source'] : 'other',
+                    'pax_type' => in_array($p['pax_type'] ?? '', ['Adult', 'Child', 'Infant'], true) ? $p['pax_type'] : 'Adult',
+                    'title' => $text($p['title'] ?? '', 10),
+                    'first_name' => $text($p['first_name']),
+                    'last_name' => $text($p['last_name'] ?? ''),
+                    'dob' => $text($p['dob'] ?? '', 10),
+                    'ticket_no' => $text($p['ticket_no'] ?? ''),
+                    'fare_cost' => round(max(0, (float) ($p['fare_cost'] ?? 0)), 2),
+                    'fare_sell' => round(max(0, (float) ($p['fare_sell'] ?? 0)), 2),
+                ])->values()->all(),
+        ];
+    }
+
+    /** The short text lines a flight shows in lists (the invoice prints the segments in full) */
+    private function flightSummary(array $flight): array
+    {
+        $out = $flight['outbound'];
+        $first = $out[0] ?? [];
+        $last = $out ? $out[count($out) - 1] : [];
+
+        return array_filter([
+            'journey' => ['one_way' => 'One Way', 'return' => 'Return', 'multi_city' => 'Multi City'][$flight['journey']] ?? 'One Way',
+            'airline' => $first['airline'] ?? '',
+            'pnr' => $flight['pnr'],
+            'from' => $first['from'] ?? '',
+            'to' => $last['to'] ?? '',
+            'departure_date' => $first['departure'] ?? '',
+            'return_date' => $flight['inbound'][0]['departure'] ?? '',
+            'passengers' => (string) count($flight['passengers']),
+        ], fn ($v) => $v !== '');
+    }
 
     private function ownedClients()
     {

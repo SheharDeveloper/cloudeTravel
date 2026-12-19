@@ -2,8 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Head, router, usePage } from '@inertiajs/react';
 import toast, { Toaster } from 'react-hot-toast';
 import { ProtectedRoute } from '@/lib/ProtectedRoute';
+import DatePicker from '@/components/DatePicker';
+import FlightServiceForm, { emptyFlight, flightTotals, normaliseFlight, type FlightClient, type FlightData } from '@/components/invoice/FlightServiceForm';
 
-interface ClientOption { uid: string; name: string; cid?: string | null; phone?: string | null; email?: string | null; address: string }
+interface ClientOption extends FlightClient { uid: string; name: string; cid?: string | null; phone?: string | null; email?: string | null; address: string }
 
 /** Bill To: type to search the clients by name, client ID, phone or email */
 function ClientSearch({ clients, value, onChange, invalid }: { clients: ClientOption[]; value: string; onChange: (uid: string) => void; invalid?: boolean }) {
@@ -82,6 +84,7 @@ interface Line {
     fee: string;
     service_charge: string;
     visa_booking?: string | null;
+    flight?: FlightData | null; // Flight: journey, segments and passengers
 }
 interface DraftState {
     package: boolean; client: string; date: string; different_name: boolean;
@@ -155,7 +158,9 @@ export default function CreateInvoice() {
     const [differentName, setDifferentName] = useState(draft?.different_name ?? false);
     const [billName, setBillName] = useState(draft?.bill_name ?? '');
     const [billAddress, setBillAddress] = useState(draft?.bill_address ?? '');
-    const [lines, setLines] = useState<Line[]>(draft?.lines?.length ? draft.lines.map((l) => ({ ...newLine(), ...l, fields: l.fields ?? {} })) : [newLine()]);
+    const [lines, setLines] = useState<Line[]>(draft?.lines?.length
+        ? draft.lines.map((l) => ({ ...newLine(), ...l, fields: l.fields ?? {}, flight: l.service === 'flight' ? normaliseFlight(l.flight, today) : null }))
+        : [newLine()]);
     const [applicantOf, setApplicantOf] = useState<Record<string, number>>({});
     const [showTotals, setShowTotals] = useState(false);
     const [saving, setSaving] = useState(false);
@@ -189,14 +194,15 @@ export default function CreateInvoice() {
             router.post('/admin/invoices/create/visa', { state: { ...state(), lines: next } as any });
             return;
         }
-        updateLine(line.key, { service, fields: {}, fee: '', service_charge: '', visa_booking: null });
+        updateLine(line.key, { service, fields: {}, fee: '', service_charge: '', visa_booking: null, flight: service === 'flight' ? emptyFlight(today) : null });
     };
 
     // Each line's amounts (a visa line: its booking's)
     const lineTotals = (l: Line) => {
         const visa = l.visa_booking ? visaLines[l.visa_booking] : null;
         if (visa) return { fee: visa.visa_fee, charge: visa.service_charge, tax: visa.tax, amount: visa.amount };
-        const fee = num(l.fee), charge = num(l.service_charge);
+        // a flight's fare is what its passengers are sold at
+        const fee = l.service === 'flight' && l.flight ? flightTotals(l.flight).sell : num(l.fee), charge = num(l.service_charge);
         return { fee, charge, tax: 0, amount: fee + charge };
     };
     const totals = useMemo(() => lines.filter((l) => l.service).reduce((t, l) => {
@@ -212,10 +218,12 @@ export default function CreateInvoice() {
         const used = lines.filter((l) => l.service);
         if (!used.length) { toast.error('Add at least one service.'); return; }
         if (used.some((l) => l.service === 'visa' && !l.visa_booking)) { toast.error('Book the visa for the Visa Services line first.'); return; }
+        if (used.some((l) => l.service === 'flight' && !l.flight?.journey)) { toast.error('Select the journey type of the flight.'); return; }
+        if (used.some((l) => l.service === 'flight' && !l.flight?.passengers.some((p) => p.first_name.trim()))) { toast.error('Add at least one passenger (first name) to the flight.'); return; }
         setSaving(true);
         router.post('/admin/invoices/create', {
             package: isPackage, client, date, different_name: differentName, bill_name: billName, bill_address: billAddress,
-            lines: used.map((l) => ({ service: l.service, visa_booking: l.visa_booking ?? null, fields: l.fields, fee: l.fee || 0, service_charge: l.service_charge || 0 })),
+            lines: used.map((l) => ({ service: l.service, visa_booking: l.visa_booking ?? null, fields: l.fields, flight: l.service === 'flight' ? l.flight : null, fee: lineTotals(l).fee || 0, service_charge: l.service_charge || 0 })),
         } as any, { onFinish: () => setSaving(false) });
     };
 
@@ -264,7 +272,7 @@ export default function CreateInvoice() {
                             <textarea className="form-control mt-2" rows={5} placeholder="ENTER BILLING ADDRESS" value={billAddress} onChange={(e) => setBillAddress(e.target.value)} />
                         </div>
                         <div className="col-md-4">
-                            <input type="date" className="form-control" value={date} onChange={(e) => setDate(e.target.value)} />
+                            <DatePicker value={date} onChange={setDate} />
                         </div>
                     </div>
                 </div>
@@ -321,7 +329,10 @@ export default function CreateInvoice() {
                                 {/* Other services: their fields, then the amounts */}
                                 {line.service && line.service !== 'visa' && (
                                     <>
-                                        {(FIELDS[line.service] ?? FIELDS.other).map((f) => (
+                                        {line.service === 'flight' && line.flight && (
+                                            <FlightServiceForm value={line.flight} currency={symbol} client={clients.find((c) => c.uid === client) ?? null} onChange={(flight) => updateLine(line.key, { flight })} />
+                                        )}
+                                        {line.service !== 'flight' && (FIELDS[line.service] ?? FIELDS.other).map((f) => (
                                             <div key={f.key} className="col-md-4">
                                                 {label(f.label)}
                                                 <input
@@ -333,9 +344,13 @@ export default function CreateInvoice() {
                                                 />
                                             </div>
                                         ))}
+                                        {(line.service !== 'flight' || line.flight?.journey) && (
+                                            <>
                                         <div className="col-md-4">
                                             {label(FEE_LABEL[line.service] ?? 'Cost')}
-                                            <input type="number" min={0} step="0.01" className="form-control" value={line.fee} onChange={(e) => updateLine(line.key, { fee: e.target.value })} />
+                                            {line.service === 'flight'
+                                                ? <input className="form-control bg-light" readOnly value={t.fee.toFixed(2)} title="Total fare sell of the passengers" />
+                                                : <input type="number" min={0} step="0.01" className="form-control" value={line.fee} onChange={(e) => updateLine(line.key, { fee: e.target.value })} />}
                                         </div>
                                         <div className="col-md-4">
                                             {label('Service Charge')}
@@ -345,6 +360,8 @@ export default function CreateInvoice() {
                                             {label('Amount')}
                                             <input className="form-control bg-light" readOnly value={t.amount.toFixed(2)} />
                                         </div>
+                                            </>
+                                        )}
                                     </>
                                 )}
                             </div>

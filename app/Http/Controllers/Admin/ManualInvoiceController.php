@@ -71,6 +71,7 @@ class ManualInvoiceController extends Controller
             'lines.*.service' => 'required|string',
             'lines.*.visa_booking' => 'nullable|string',
             'lines.*.fields' => 'nullable|array',
+            'lines.*.flight' => 'nullable|array',
             'lines.*.fee' => 'nullable|numeric|min:0',
             'lines.*.service_charge' => 'nullable|numeric|min:0',
         ], [
