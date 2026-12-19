@@ -17,6 +17,7 @@ class TravelQuoteFeedbackController extends Controller
 
     public function updateStatus(Request $request, $id)
     {
+        $this->authorizeOwner($id);
         $validated = $request->validate([
             'status' => 'required|in:inactive,active,pending,accept,reject'
         ]);
@@ -28,6 +29,7 @@ class TravelQuoteFeedbackController extends Controller
 
     public function update(Request $request, $id)
     {
+        $this->authorizeOwner($id);
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|email|max:255',
@@ -43,7 +45,16 @@ class TravelQuoteFeedbackController extends Controller
 
     public function destroy($id)
     {
+        $this->authorizeOwner($id);
         $this->feedbackService->deleteFeedback($id);
         return back()->with('success', 'Feedback deleted successfully');
+    }
+
+    /** Only a response on the signed-in agency's own quote (404 otherwise) */
+    private function authorizeOwner($id): void
+    {
+        abort_unless(\App\Models\TravelQuoteFeedback::whereKey($id)
+            ->whereHas('travelQuote', fn ($q) => $q->ownedByCurrentAgency())
+            ->exists(), 404);
     }
 }

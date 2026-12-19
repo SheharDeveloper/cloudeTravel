@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Agency;
 use App\Models\Booking;
 use App\Services\BookingService;
 use Illuminate\Http\Request;
@@ -66,6 +67,14 @@ class BookingController extends Controller
             'special_offer_id' => 'nullable|integer',
         ]);
 
+        // The enquiry belongs to the agency whose website it was sent from
+        $tenant = $request->attributes->get('tenant');
+        $agency = $tenant ? Agency::where('tenant_id', $tenant->id)->first() : null;
+        if ($agency) {
+            $validated['owner_type'] = Agency::class;
+            $validated['owner_id'] = $agency->id;
+        }
+
         try {
             $booking = Booking::create($validated);
 
@@ -87,6 +96,8 @@ class BookingController extends Controller
      */
     public function show(Booking $booking)
     {
+        $this->authorizeViewer($booking);
+
         return response()->json([
             'success' => true,
             'booking' => $booking,
@@ -106,6 +117,7 @@ class BookingController extends Controller
      */
     public function update(Request $request, Booking $booking)
     {
+        $this->authorizeViewer($booking);
 
         $validated = $request->validate([
             'notes' => 'nullable|string',
@@ -134,5 +146,11 @@ class BookingController extends Controller
     public function destroy(string $id)
     {
         //
+    }
+
+    /** Agency staff may open only their own agency's enquiries (the superadmin: all) */
+    private function authorizeViewer(Booking $booking): void
+    {
+        abort_unless(Booking::visibleToViewer()->whereKey($booking->id)->exists(), 404);
     }
 }

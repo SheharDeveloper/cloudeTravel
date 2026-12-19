@@ -1,0 +1,6 @@
+{
+  "name": "India – Regular/Paper Visa (indianvisaonline.gov.in)",
+  "startUrl": "https://indianvisaonline.gov.in/visa/index.html",
+  "howToStart": "Click 'Complete Partially Filled Regular/Paper Visa Form' (or start a new one), enter the Temporary Application ID and the CAPTCHA, and open the form.",
+  "pages": ["pages/basic-details.json", "pages/family-details.json"]
+}

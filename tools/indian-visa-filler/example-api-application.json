@@ -1,0 +1,73 @@
+{
+  "data": {
+    "surname": "Clarke",
+    "given_name": "Emily Rose",
+    "previous_surname": "Turner",
+    "previous_given_name": "Emily Rose",
+    "gender": "Female",
+    "date_of_birth": "1989-01-01",
+    "birth_place": "Manchester",
+    "birth_country": "United Kingdom",
+    "national_id": "NA",
+    "religion": "Christian",
+    "identity_marks": "Mole on left cheek",
+    "education": "Post Graduate",
+    "nationality": "United Kingdom",
+    "nationality_by": "BY BIRTH",
+    "passport": {
+      "number": "548812345",
+      "issue_place": "Durham",
+      "issue_date": "2022-06-01",
+      "expiry_date": "2032-05-31"
+    },
+    "address": {
+      "present": {
+        "line1": "14 Oak Avenue",
+        "line2": "Manchester",
+        "country": "UK",
+        "state": "Greater Manchester",
+        "postcode": "M14 5RT",
+        "phone": "01614960000",
+        "mobile_isd": "+44",
+        "mobile": "7700900456"
+      },
+      "permanent": {
+        "line1": "9 Church Lane",
+        "line2": "Bolton",
+        "line3": "Lancashire"
+      }
+    },
+    "marital_status": "Married",
+    "family": {
+      "father": {
+        "name": "Peter Turner",
+        "nationality": "United Kingdom",
+        "birth_place": "Bolton",
+        "birth_country": "United Kingdom"
+      },
+      "mother": {
+        "name": "Susan Turner",
+        "nationality": "Ireland",
+        "birth_place": "Cork",
+        "birth_country": "Ireland"
+      },
+      "spouse": {
+        "name": "Daniel Clarke",
+        "nationality": "United Kingdom",
+        "birth_place": "Liverpool",
+        "birth_country": "United Kingdom"
+      },
+      "grandparent_pakistan": false
+    },
+    "profession": {
+      "occupation": "Doctor",
+      "employer": {
+        "name": "Demo City Hospital",
+        "designation": "Consultant",
+        "address": "2 Hospital Road, Manchester",
+        "phone": "01614960001"
+      },
+      "previous_occupation": "Researcher"
+    }
+  }
+}

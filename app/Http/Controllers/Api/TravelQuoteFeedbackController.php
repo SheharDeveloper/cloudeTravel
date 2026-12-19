@@ -38,6 +38,7 @@ class TravelQuoteFeedbackController extends Controller
 
     public function update(Request $request, $id)
     {
+        $this->authorizeOwner($id);
         try {
             $validated = $request->validate([
                 'status' => 'required|in:inactive,active,pending,accept,reject'
@@ -50,5 +51,13 @@ class TravelQuoteFeedbackController extends Controller
             \Log::error('Feedback Update Error: ' . $e->getMessage());
             return response()->json(['error' => $e->getMessage()], 400);
         }
+    }
+
+    /** Only a response on the signed-in agency's own quote (404 otherwise) */
+    private function authorizeOwner($id): void
+    {
+        abort_unless(\App\Models\TravelQuoteFeedback::whereKey($id)
+            ->whereHas('travelQuote', fn ($q) => $q->ownedByCurrentAgency())
+            ->exists(), 404);
     }
 }

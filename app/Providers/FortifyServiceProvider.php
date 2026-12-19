@@ -20,7 +20,9 @@ class FortifyServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // After login / logout: a full page load, so each page loads its own stylesheets
+        $this->app->singleton(\Laravel\Fortify\Contracts\LoginResponse::class, \App\Http\Responses\LoginResponse::class);
+        $this->app->singleton(\Laravel\Fortify\Contracts\LogoutResponse::class, \App\Http\Responses\LogoutResponse::class);
     }
 
     /**
@@ -32,6 +34,7 @@ class FortifyServiceProvider extends ServiceProvider
         $this->configureViews();
         $this->configureRateLimiting();
     }
+
 
     /**
      * Configure Fortify actions.
@@ -47,11 +50,25 @@ class FortifyServiceProvider extends ServiceProvider
      */
     private function configureViews(): void
     {
-        Fortify::loginView(fn (Request $request) => Inertia::render('auth/login', [
-            'canResetPassword' => Features::enabled(Features::resetPasswords()),
-            'canRegister' => Features::enabled(Features::registration()),
-            'status' => $request->session()->get('status'),
-        ]));
+        Fortify::loginView(function (Request $request) {
+            // A tenant is set either for a registered agency domain
+            // (ResolveTenantFromDomain) or a tenant path prefix/cookie
+            // (RewriteTenantPathPrefix). On those the admin login is not
+            // applicable, so send the visitor to the agency login instead —
+            // keeping the /{slug} prefix whenever one is active, so this
+            // redirect doesn't drop them onto the bare admin host.
+            if ($request->attributes->get('tenant')) {
+                $slug = $request->attributes->get('tenant_path');
+
+                return redirect($slug ? "/{$slug}/agency/login" : route('agency.login'));
+            }
+
+            return Inertia::render('auth/login', [
+                'canResetPassword' => Features::enabled(Features::resetPasswords()),
+                'canRegister' => Features::enabled(Features::registration()),
+                'status' => $request->session()->get('status'),
+            ]);
+        });
 
         Fortify::resetPasswordView(fn (Request $request) => Inertia::render('auth/reset-password', [
             'email' => $request->email,

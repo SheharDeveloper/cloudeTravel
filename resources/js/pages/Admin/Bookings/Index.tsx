@@ -1,8 +1,10 @@
-import { router } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 import { useBookings } from '@/hooks/useBookings';
 
 export default function BookingsIndex() {
     const { bookings, currentPage, lastPage, filters, loading, handleFilterChange, handlePageChange, handleReset } = useBookings();
+    // Superadmin: every agency's enquiries, with an Agency column
+    const showAgency = Boolean((usePage().props as any).showAgency);
 
     const getServiceBadgeColor = (type: string | undefined) => {
         switch (type) {
@@ -159,6 +161,7 @@ export default function BookingsIndex() {
                                                 <tr>
                                                     <th>ID</th>
                                                     <th>Service</th>
+                                                    {showAgency && <th>Agency</th>}
                                                     <th>Name</th>
                                                     <th>Email</th>
                                                     <th>Details</th>
@@ -180,6 +183,13 @@ export default function BookingsIndex() {
                                                                 {(booking.type || booking.service || 'unknown').charAt(0).toUpperCase() + (booking.type || booking.service || 'unknown').slice(1)}
                                                             </span>
                                                         </td>
+                                                        {showAgency && (
+                                                            <td>
+                                                                {(booking as any).owner?.agency_name
+                                                                    ? <span className="badge bg-light text-dark border">{(booking as any).owner.agency_name}</span>
+                                                                    : <small className="text-muted">Main site</small>}
+                                                            </td>
+                                                        )}
                                                         <td>
                                                             <strong>{booking.first_name || booking.name || 'N/A'}</strong>
                                                         </td>

@@ -30,9 +30,17 @@
             }
         </style>
 
-        <link rel="icon" href="/favicon.ico" sizes="any">
-        <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-        <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+        @include('partials.share-meta')
+
+        {{-- Favicon: the agency's logo on its domain / for its staff; CloudTravel's otherwise --}}
+        @php($agencyIcon = \App\Support\Favicon::agencyIcon())
+        @if ($agencyIcon)
+            <link rel="icon" href="{{ $agencyIcon }}">
+            <link rel="apple-touch-icon" href="{{ $agencyIcon }}">
+        @else
+            <link rel="icon" type="image/png" href="/images/cloudtravel-favicon.png">
+            <link rel="apple-touch-icon" href="/images/cloudtravel-favicon.png">
+        @endif
 
         <link rel="preconnect" href="https://fonts.bunny.net">
         <link href="https://fonts.bunny.net/css?family=instrument-sans:400,500,600" rel="stylesheet" />
@@ -43,6 +51,27 @@
 
         {{-- Font Awesome Icons --}}
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+
+        {{-- Admin pages (MasterLayout) and the client portal (ClientLayout): the theme's stylesheets
+             load with the page, before it's drawn — added only by the layout's <Head> they arrive
+             late and the page flashes unstyled --}}
+        @php($component = $page['component'] ?? '')
+        @if (str_starts_with($component, 'Admin/') || in_array($component, ['admin/bookings', 'dashboard', 'ProfileSettings', 'ProfileOverview', 'ProfileEditDetails'], true))
+            <link rel="stylesheet" href="/backend/assets/vendor/bootstrap-select/dist/css/bootstrap-select.min_4.css">
+            <link rel="stylesheet" href="/backend/assets/css/switcher_4.css">
+            <link rel="stylesheet" href="/backend/assets/css/plugins_4.css">
+            <link rel="stylesheet" href="/backend/assets/css/style_4.css">
+        @elseif (str_starts_with($component, 'Client/'))
+            <link rel="stylesheet" href="/backend/assets/css/plugins_4.css">
+            <link rel="stylesheet" href="/backend/assets/css/style_4.css">
+        @endif
+
+        @if (in_array($component, ['auth/login', 'auth/agency-login'], true))
+            {{-- 3D login: paint its sky/floor before the JS arrives, so the first frame is never a blank white page --}}
+            <style>
+                html, body { margin: 0; min-height: 100%; background: linear-gradient(180deg, #8fc4ec 0%, #c4e1f6 32%, #eaf5fd 64%, #dfe9f3 64%, #bccddd 100%) fixed; }
+            </style>
+        @endif
 
         @viteReactRefresh
        @vite('resources/js/app.tsx')

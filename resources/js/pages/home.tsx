@@ -5,7 +5,6 @@ import { heroImageService } from '@/services/heroImageService';
 import { testimonialService } from '@/services/testimonialService';
 import { contactInfoService } from '@/services/contactInfoService';
 import { imageService } from '@/services/imageService';
-import { fetchFeaturedVisas } from '@/services/visaService';
 import { fetchFeaturedPackages } from '@/services/packageService';
 import FlightSearchForm from '@/components/FlightSearchForm';
 import HotelsSearchForm from '@/components/HotelsSearchForm';
@@ -19,17 +18,25 @@ import SpecialOffers from '@/components/SpecialOffers';
 /**
  * Home/Landing page component with multiple sections
  */
-export default function Home({ isreviewEnabled, documents: propsDocuments }: { isreviewEnabled: boolean; documents: any[] }) {
+const ALL_SEARCH_TABS = ['flight', 'hotel', 'package', 'visa', 'airport-transfer'];
+
+export default function Home({ isreviewEnabled, documents: propsDocuments, featuredVisas = [], searchTabs }: { isreviewEnabled: boolean; documents: any[]; featuredVisas?: any[]; searchTabs?: string[] }) {
     // ========== TAB MANAGEMENT ==========
+    // Only the tabs of the services this agency has been given; the tab bar is
+    // shown only when there is more than one
+    const allowedTabs = searchTabs ?? ALL_SEARCH_TABS;
+    const hasTab = (tab: string) => allowedTabs.includes(tab);
+    const showTabBar = allowedTabs.length > 1;
+
     // Read URL parameter (?tab=visa) to set which form to display on page load
+    // (a tab this agency doesn't offer falls back to its first one)
     const getInitialService = () => {
+        const fallback = allowedTabs[0] ?? 'flight';
         if (typeof window !== 'undefined') {
-            const params = new URLSearchParams(window.location.search);
-            const tab = params.get('tab');
-            // Default to 'flight' if no tab specified
-            return tab || 'flight';
+            const tab = new URLSearchParams(window.location.search).get('tab');
+            return tab && allowedTabs.includes(tab) ? tab : fallback;
         }
-        return 'flight';
+        return fallback;
     };
 
     // activeService state: controls which form is displayed (flight, hotel, visa, flight-hotel, airport-transfer)
@@ -46,7 +53,9 @@ export default function Home({ isreviewEnabled, documents: propsDocuments }: { i
     const [contactInfo, setContactInfo] = useState<any>(null);
     const [currency, setCurrency] = useState({ symbol: '£', code: 'GBP' });
     const [heroImageLoading, setHeroImageLoading] = useState(true);
-    const [featuredVisas, setFeaturedVisas] = useState<any[]>([]);
+    // null until a loader video URL has been confirmed reachable; stays
+    // null (spinner shown instead) if none is available or it 404s.
+    const [loaderVideoSrc, setLoaderVideoSrc] = useState<string | null>(null);
     const [featuredPackages, setFeaturedPackages] = useState<any[]>([]);
     const [searchedCountry, setSearchedCountry] = useState<string>('');
     const [activeOfferTab, setActiveOfferTabState] = useState<string>(getInitialService());
@@ -85,12 +94,28 @@ export default function Home({ isreviewEnabled, documents: propsDocuments }: { i
     }, []);
 
     useEffect(() => {
-        loadSpecialOffers();
-        loadHeroImages();
-        loadTestimonials();
-        loadContactInfo();
-        loadFeaturedVisas();
-        loadFeaturedPackages();
+        // Keep the loader up until the page's own data has actually
+        // arrived (contact info especially — dismissing on a flat timer
+        // let the overlay disappear before it had loaded, leaving the
+        // footer/contact sections to visibly pop in empty-then-filled).
+        // A minimum display time still applies so the loader doesn't just
+        // flash on a fast connection.
+        const minDisplay = new Promise<void>((resolve) => setTimeout(resolve, 1500));
+        // allSettled, not all: a single endpoint failing (e.g. featured
+        // visas/packages, which reject rather than swallow their errors)
+        // must not block the loader from ever dismissing.
+        const dataLoaded = Promise.allSettled([
+            loadSpecialOffers(),
+            loadHeroImages(),
+            loadTestimonials(),
+            loadContactInfo(),
+            loadFeaturedPackages(),
+        ]);
+
+        Promise.all([minDisplay, dataLoaded]).then(() => {
+            setHeroImageLoading(false);
+            isInitialLoadRef.current = false;
+        });
     }, []);
 
     useEffect(() => {
@@ -101,19 +126,6 @@ export default function Home({ isreviewEnabled, documents: propsDocuments }: { i
     useEffect(() => {
         startHeroAutoPlay();
         return () => stopHeroAutoPlay();
-    }, [heroImages]);
-
-    useEffect(() => {
-        // Only show loader on initial page load, not on every slider transition
-        if (isInitialLoadRef.current && heroImages.length > 0) {
-            setHeroImageLoading(true);
-            // Ensure loader shows for at least 3 seconds on initial load
-            const timer = setTimeout(() => {
-                setHeroImageLoading(false);
-                isInitialLoadRef.current = false;
-            }, 3000);
-            return () => clearTimeout(timer);
-        }
     }, [heroImages]);
 
     useEffect(() => {
@@ -128,7 +140,10 @@ export default function Home({ isreviewEnabled, documents: propsDocuments }: { i
 
     const loadHeroImages = async () => {
         const images = await heroImageService.getAll(1); // status=1 (active only)
-        setHeroImages(images.length > 0 ? images : [heroImageService.getDefault()]);
+        // No client-side default injection: an agency with no hero images
+        // of its own should see an empty hero banner, not a CloudTravel-
+        // branded stock photo.
+        setHeroImages(images);
     };
 
     const loadTestimonials = async () => {
@@ -139,11 +154,26 @@ export default function Home({ isreviewEnabled, documents: propsDocuments }: { i
     const loadContactInfo = async () => {
         const data = await contactInfoService.get();
         setContactInfo(data);
-    };
 
-    const loadFeaturedVisas = async () => {
-        const visas = await fetchFeaturedVisas();
-        setFeaturedVisas(visas);
+        // The backend decides what (if anything) the loader video should
+        // be — an agency with none of its own gets nothing here (spinner
+        // shown, never the shared default), while the superadmin gets the
+        // shared default already filled in. We still verify it's actually
+        // reachable before ever rendering <video> for it — a <video>
+        // element's error event isn't reliable enough (it can fire after
+        // the loading overlay has already dismissed on its own timer), so
+        // check up front instead.
+        if (!data?.loader_video) {
+            setLoaderVideoSrc(null);
+            return;
+        }
+
+        try {
+            const res = await fetch(data.loader_video, { method: 'HEAD' });
+            setLoaderVideoSrc(res.ok ? data.loader_video : null);
+        } catch {
+            setLoaderVideoSrc(null);
+        }
     };
 
     const loadFeaturedPackages = async () => {
@@ -177,12 +207,20 @@ export default function Home({ isreviewEnabled, documents: propsDocuments }: { i
         if (heroImages.length > 1) {
             heroAutoPlayTimerRef.current = setInterval(() => {
                 setCurrentHeroIndex((prev) => (prev === heroImages.length - 1 ? 0 : prev + 1));
-            }, 8000); // Auto-play every 8 seconds
+            }, 6000); // Auto-play every 6 seconds
         }
     };
 
     const stopHeroAutoPlay = () => {
         if (heroAutoPlayTimerRef.current) clearInterval(heroAutoPlayTimerRef.current);
+    };
+
+    // Hero slider: go to a slide (wraps around) and restart the auto-play from there
+    const heroTouchX = useRef<number | null>(null);
+    const goToHero = (index: number) => {
+        if (heroImages.length === 0) return;
+        setCurrentHeroIndex(((index % heroImages.length) + heroImages.length) % heroImages.length);
+        startHeroAutoPlay();
     };
 
     const startTestimonialAutoPlay = () => {
@@ -218,25 +256,110 @@ export default function Home({ isreviewEnabled, documents: propsDocuments }: { i
                     alignItems: 'center',
                     justifyContent: 'center',
                 }}>
-                    <video
-                        autoPlay
-                        loop
-                        muted
-                        playsInline
-                        style={{
-                            width: '50%',
-                            height: '50%',
-                            objectFit: 'contain',
-                        }}
-                    >
-                        <source src="/images/loader.mp4" type="video/mp4" />
-                    </video>
+                    {loaderVideoSrc ? (
+                        <video
+                            key={loaderVideoSrc}
+                            autoPlay
+                            loop
+                            muted
+                            playsInline
+                            onError={() => setLoaderVideoSrc(null)}
+                            style={{
+                                width: '50%',
+                                height: '50%',
+                                objectFit: 'contain',
+                            }}
+                        >
+                            <source src={loaderVideoSrc} type="video/mp4" />
+                        </video>
+                    ) : (
+                        <div style={{
+                            width: '60px',
+                            height: '60px',
+                            border: '4px solid #e0e0e0',
+                            borderTop: '4px solid #0499ff',
+                            borderRadius: '50%',
+                            animation: 'heroSpin 1s linear infinite',
+                        }} />
+                    )}
                 </div>
             )}
 
             <style>{`
                 @keyframes heroSpin {
                     to { transform: rotate(360deg); }
+                }
+
+                /* Hero slider: stacked slides, cross-fade with a slow zoom */
+                .hero-slide {
+                    position: absolute;
+                    inset: 0;
+                    width: 100%;
+                    height: 100% !important;
+                    max-width: none !important;
+                    object-fit: cover;
+                    object-position: center;
+                    opacity: 0;
+                    transform: scale(1.06);
+                    transition: opacity 1s ease-in-out, transform 7s ease-out;
+                    z-index: 0;
+                }
+                .hero-slide.is-active {
+                    opacity: 1;
+                    transform: scale(1);
+                }
+                .hero-caption {
+                    animation: heroCaptionIn .8s ease both;
+                }
+                @keyframes heroCaptionIn {
+                    from { opacity: 0; transform: translateY(12px); }
+                    to { opacity: 1; transform: translateY(0); }
+                }
+                .hero-arrow {
+                    position: absolute;
+                    top: 130px;
+                    transform: translateY(-50%);
+                    z-index: 3;
+                    width: 44px;
+                    height: 44px;
+                    border-radius: 50%;
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    color: #fff;
+                    background: rgba(255,255,255,.18);
+                    border: 1px solid rgba(255,255,255,.35);
+                    backdrop-filter: blur(4px);
+                    cursor: pointer;
+                    transition: background .25s ease;
+                    user-select: none;
+                }
+                .hero-arrow:hover { background: rgba(255,255,255,.35); }
+                .hero-arrow-left { left: 24px; }
+                .hero-arrow-right { right: 24px; }
+                .hero-dots {
+                    display: flex;
+                    gap: 8px;
+                    justify-content: center;
+                    margin-top: 14px;
+                }
+                .hero-dot {
+                    width: 9px;
+                    height: 9px;
+                    border-radius: 999px;
+                    background: rgba(255,255,255,.5);
+                    cursor: pointer;
+                    transition: width .3s ease, background .3s ease;
+                }
+                .hero-dot.is-active {
+                    width: 26px;
+                    background: #fff;
+                }
+                @media (max-width: 768px) {
+                    .hero-arrow { width: 32px; height: 32px; top: 50%; font-size: 12px; }
+                    .hero-arrow-left { left: 8px; }
+                    .hero-arrow-right { right: 8px; }
+                    .hero-dots { margin-top: 8px; }
                 }
 
                 * {
@@ -533,102 +656,163 @@ export default function Home({ isreviewEnabled, documents: propsDocuments }: { i
                 }
             `}</style>
 
-            {/* HERO SECTION */}
-            {heroImages.length > 0 && (
-            <div className="hero-section" style={{ position: 'relative', minHeight: '280px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-start', textAlign: 'center', overflow: 'hidden', backgroundImage: `url(${heroImages[currentHeroIndex]?.image_url})`, backgroundSize: 'cover', backgroundPosition: 'center', transition: 'background-image 0.5s ease-in-out', marginBottom: '50px', paddingTop: '40px' }}>
-                {/* Hidden image to track loading */}
-                {heroImageLoading && (
-                    <img
-                        src={heroImages[currentHeroIndex]?.image_url}
-                        style={{ display: 'none' }}
-                        alt="hero"
-                    />
-                )}
-
-                {/* Small Loading Popup - Inside Website with Blurred Background */}
-                {heroImageLoading && (
+            {/* HERO SECTION — always rendered so the search form below still
+                has a banner to overlap; agencies with no hero images of
+                their own get a plain gradient instead of a photo. */}
+            <div
+                className="hero-section"
+                onMouseEnter={stopHeroAutoPlay}
+                onMouseLeave={startHeroAutoPlay}
+                onTouchStart={(e) => { heroTouchX.current = e.touches[0].clientX; }}
+                onTouchEnd={(e) => {
+                    if (heroTouchX.current === null) return;
+                    const dx = e.changedTouches[0].clientX - heroTouchX.current;
+                    heroTouchX.current = null;
+                    if (Math.abs(dx) > 40) goToHero(currentHeroIndex + (dx < 0 ? 1 : -1));
+                }}
+                style={{
+                    position: 'relative',
+                    minHeight: '440px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'flex-start',
+                    textAlign: 'center',
+                    overflow: 'hidden',
+                    background: 'linear-gradient(135deg, #0a2647 0%, #0499ff 100%)',
+                    marginBottom: '50px',
+                    paddingTop: '40px',
+                }}
+            >
+                {heroImages.length > 0 && (
                     <>
-                        {/* Blurred Background Overlay */}
-                        <div style={{
-                            position: 'absolute',
-                            top: 0,
-                            left: 0,
-                            right: 0,
-                            bottom: 0,
-                            background: 'rgba(0, 0, 0, 0.3)',
-                            backdropFilter: 'blur(6px)',
-                            WebkitBackdropFilter: 'blur(6px)',
-                            zIndex: 49,
-                            borderRadius: '12px'
-                        }}></div>
+                        {/* Slider: every slide stacked, the current one faded in (full-resolution images, cover) */}
+                        {heroImages.map((img, i) => (
+                            <img
+                                key={img.id ?? i}
+                                src={img.image_url}
+                                alt={img.title || 'hero'}
+                                className={`hero-slide ${i === currentHeroIndex ? 'is-active' : ''}`}
+                                loading={i === 0 ? 'eager' : 'lazy'}
+                                decoding="async"
+                            />
+                        ))}
 
-                        {/* Loader Popup */}
-                        <div style={{
-                            position: 'absolute',
-                            top: '50%',
-                            left: '50%',
-                            transform: 'translate(-50%, -50%)',
-                            background: '#ffffff',
-                            borderRadius: '12px',
-                            padding: '24px',
-                            boxShadow: '0 8px 24px rgba(0, 0, 0, 0.2)',
-                            zIndex: 50,
-                            display: 'flex',
-                            flexDirection: 'column',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            gap: '12px',
-                            maxWidth: '200px'
-                        }}>
-                            {/* Video Loader - Replace with your video */}
-                            <video
-                                autoPlay
-                                loop
-                                muted
-                                playsInline
-                                style={{
-                                    width: '80px',
-                                    height: '80px',
-                                    objectFit: 'contain',
-                                    borderRadius: '8px'
-                                }}
-                            >
-                                <source src="/images/loader.mp4" type="video/mp4" />
-                                {/* Fallback spinner if video not available */}
+                        {/* Small Loading Popup - Inside Website with Blurred Background */}
+                        {heroImageLoading && (
+                            <>
+                                {/* Blurred Background Overlay */}
                                 <div style={{
-                                    width: '30px',
-                                    height: '30px',
-                                    border: '3px solid #e0e0e0',
-                                    borderTop: '3px solid #0499ff',
-                                    borderRadius: '50%',
-                                    animation: 'heroSpin 1s linear infinite'
-                                }} />
-                            </video>
-                            <span style={{ color: '#000000', fontSize: '12px', fontWeight: 600 }}>Loading...</span>
-                        </div>
+                                    position: 'absolute',
+                                    top: 0,
+                                    left: 0,
+                                    right: 0,
+                                    bottom: 0,
+                                    background: 'rgba(0, 0, 0, 0.3)',
+                                    backdropFilter: 'blur(6px)',
+                                    WebkitBackdropFilter: 'blur(6px)',
+                                    zIndex: 49,
+                                    borderRadius: '12px'
+                                }}></div>
+
+                                {/* Loader Popup */}
+                                <div style={{
+                                    position: 'absolute',
+                                    top: '50%',
+                                    left: '50%',
+                                    transform: 'translate(-50%, -50%)',
+                                    background: '#ffffff',
+                                    borderRadius: '12px',
+                                    padding: '24px',
+                                    boxShadow: '0 8px 24px rgba(0, 0, 0, 0.2)',
+                                    zIndex: 50,
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    gap: '12px',
+                                    maxWidth: '200px'
+                                }}>
+                                    {/* Video Loader, falling back to a spinner if the video isn't available */}
+                                    {loaderVideoSrc ? (
+                                        <video
+                                            key={loaderVideoSrc}
+                                            autoPlay
+                                            loop
+                                            muted
+                                            playsInline
+                                            onError={() => setLoaderVideoSrc(null)}
+                                            style={{
+                                                width: '80px',
+                                                height: '80px',
+                                                objectFit: 'contain',
+                                                borderRadius: '8px'
+                                            }}
+                                        >
+                                            <source src={loaderVideoSrc} type="video/mp4" />
+                                        </video>
+                                    ) : (
+                                        <div style={{
+                                            width: '30px',
+                                            height: '30px',
+                                            border: '3px solid #e0e0e0',
+                                            borderTop: '3px solid #0499ff',
+                                            borderRadius: '50%',
+                                            animation: 'heroSpin 1s linear infinite'
+                                        }} />
+                                    )}
+                                    <span style={{ color: '#000000', fontSize: '12px', fontWeight: 600 }}>Loading...</span>
+                                </div>
+                            </>
+                        )}
+
+                        <div style={{ position: 'absolute', inset: 0, zIndex: 1, background: 'linear-gradient(to bottom, rgba(0,20,60,.55) 0%, rgba(0,20,60,.2) 45%, rgba(0,20,60,.65) 100%)' }}></div>
+
+                        {/* Arrows and dots (divs, not buttons: the page's button styles would stretch them on mobile) */}
+                        {heroImages.length > 1 && (
+                            <>
+                                <div role="button" aria-label="Previous slide" className="hero-arrow hero-arrow-left" onClick={() => goToHero(currentHeroIndex - 1)}>
+                                    <i className="fa-solid fa-chevron-left"></i>
+                                </div>
+                                <div role="button" aria-label="Next slide" className="hero-arrow hero-arrow-right" onClick={() => goToHero(currentHeroIndex + 1)}>
+                                    <i className="fa-solid fa-chevron-right"></i>
+                                </div>
+                            </>
+                        )}
                     </>
                 )}
-
-                <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to bottom, rgba(0,20,60,.6) 0%, rgba(0,20,60,.3) 60%, rgba(0,20,60,.7) 100%)' }}></div>
-                <div style={{ position: 'relative', zIndex: 2, padding: '0 20px' }}>
-                    <h3 className="hero-title" style={{ fontFamily: "'Playfair Display', serif", fontSize: '28px', fontWeight: 700, color: '#ffffff', marginBottom: '5px', textShadow: '0 2px 12px rgba(0,0,0,.5)', transition: 'opacity 0.5s ease-in-out' }}>
+                <div key={currentHeroIndex} className="hero-caption" style={{ position: 'relative', zIndex: 2, padding: '0 20px' }}>
+                    <h3 className="hero-title" style={{ fontFamily: "'Playfair Display', serif", fontSize: '30px', fontWeight: 700, color: '#ffffff', marginBottom: '5px', textShadow: '0 2px 12px rgba(0,0,0,.5)' }}>
                         {heroImages[currentHeroIndex]?.title || 'Discover the World with CloudTravel'}
                     </h3>
-                    <p className="hero-subtitle" style={{ color: '#ffffff', fontSize: '12px', marginBottom: '0px', lineHeight: 1.6, transition: 'opacity 0.5s ease-in-out' }}>
+                    <p className="hero-subtitle" style={{ color: '#ffffff', fontSize: '13px', marginBottom: '0px', lineHeight: 1.6, textShadow: '0 1px 6px rgba(0,0,0,.5)' }}>
                         {heroImages[currentHeroIndex]?.subtitle || 'Book flights, hotels, and visas seamlessly in one platform.'}
                     </p>
-                    {/* Removed inline buttons - using tabbed interface below */}
+                    {heroImages.length > 1 && (
+                        <div className="hero-dots">
+                            {heroImages.map((img, i) => (
+                                <span
+                                    key={img.id ?? i}
+                                    role="button"
+                                    aria-label={`Slide ${i + 1}`}
+                                    className={`hero-dot ${i === currentHeroIndex ? 'is-active' : ''}`}
+                                    onClick={() => goToHero(i)}
+                                />
+                            ))}
+                        </div>
+                    )}
                 </div>
             </div>
-            )}
 
             {/* BOOKING SEARCH FORM WITH TABS */}
-            <div className="booking-form-container" style={{ padding: '0 20px', position: 'relative', zIndex: 10, marginTop: '-180px', paddingBottom: '80px', overflow: 'visible' }}>
+            <div className="booking-form-container" style={{ display: allowedTabs.length === 0 ? 'none' : undefined, padding: '0 20px', position: 'relative', zIndex: 10, marginTop: '-180px', paddingBottom: '80px', overflow: 'visible' }}>
                 <div style={{ maxWidth: '909px', margin: '0 auto', background: '#fff', borderRadius: '12px', boxShadow: '0 8px 32px rgba(0,0,0,.12)', overflow: 'visible' }}>
                     {/* Tab Navigation - Professional Style */}
                     {/* Tabs controlled by activeOfferTab from special offers section */}
+                    {showTabBar && (
                     <div className="tabs-nav" style={{ display: 'flex', gap: 'clamp(0px, 1vw, 8px)', borderBottom: '2px solid #efefef', backgroundColor: '#fff', padding: 'clamp(2px, 1vw, 20px)', justifyContent: 'center', flexWrap: 'nowrap', overflowX: 'auto', boxShadow: '0 2px 8px rgba(0,0,0,.08)' }}>
                         {/* FLIGHTS TAB - Shows flight search form */}
+                        {hasTab('flight') && (
                         <button className="tab-button"
                             onClick={() => handleOfferTabChange('flight')}
                             style={{
@@ -652,6 +836,8 @@ export default function Home({ isreviewEnabled, documents: propsDocuments }: { i
                         >
                             <i className="fa fa-plane" style={{ fontSize: '19px', color: activeOfferTab === 'flight' ? '#ffffff' : '#888' }}></i> <span style={{ color: activeOfferTab === 'flight' ? '#ffffff' : '#000' }}>Flights</span>
                         </button>
+                        )}
+                        {hasTab('hotel') && (
                         <button className="tab-button"
                             onClick={() => handleOfferTabChange('hotel')}
                             style={{
@@ -675,6 +861,8 @@ export default function Home({ isreviewEnabled, documents: propsDocuments }: { i
                         >
                             <i className="fa fa-bed" style={{ fontSize: '19px', color: activeOfferTab === 'hotel' ? '#ffffff' : '#888' }}></i> <span style={{ color: activeOfferTab === 'hotel' ? '#ffffff' : '#000' }}>Hotels</span>
                         </button>
+                        )}
+                        {hasTab('package') && (
                         <button className="tab-button"
                             onClick={() => handleOfferTabChange('package')}
                             style={{
@@ -698,6 +886,8 @@ export default function Home({ isreviewEnabled, documents: propsDocuments }: { i
                         >
                             <i className="fa fa-cube" style={{ fontSize: '19px', color: activeOfferTab === 'package' ? '#ffffff' : '#888' }}></i> <span style={{ color: activeOfferTab === 'package' ? '#ffffff' : '#000' }}>Package</span>
                         </button>
+                        )}
+                        {hasTab('visa') && (
                         <button className="tab-button"
                             onClick={() => handleOfferTabChange('visa')}
                             style={{
@@ -721,6 +911,8 @@ export default function Home({ isreviewEnabled, documents: propsDocuments }: { i
                         >
                             <i className="fa fa-passport" style={{ fontSize: '19px', color: activeOfferTab === 'visa' ? '#ffffff' : '#666' }}></i> <span style={{ color: activeOfferTab === 'visa' ? '#ffffff' : '#000' }}>Visa</span>
                         </button>
+                        )}
+                        {hasTab('airport-transfer') && (
                         <button className="tab-button"
                             onClick={() => handleOfferTabChange('airport-transfer')}
                             style={{
@@ -744,7 +936,9 @@ export default function Home({ isreviewEnabled, documents: propsDocuments }: { i
                         >
                             <i className="fa fa-car" style={{ fontSize: '19px', color: activeOfferTab === 'airport-transfer' ? '#ffffff' : '#666' }}></i> <span style={{ color: activeOfferTab === 'airport-transfer' ? '#ffffff' : '#000' }}>Airport Transport</span>
                         </button>
+                        )}
                     </div>
+                    )}
 
                     {/* Form Content - Controlled by activeOfferTab */}
                     <div className="form-content-animate" style={{ padding: '16px 32px 20px 32px', backgroundColor: '#ffffff', transition: 'all 0.3s ease-in-out', height: 'auto' }}>
@@ -1040,8 +1234,43 @@ export default function Home({ isreviewEnabled, documents: propsDocuments }: { i
                             <ContactForm />
                         </div>
 
-                        {/* Gallery */}
-                        <div style={{ backgroundImage: 'url(https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=500&q=80)', backgroundSize: 'cover', backgroundPosition: 'center', borderRadius: '8px' }}></div>
+                        {/* This agency's own uploaded image if it has one,
+                            capped to a sane max size (not stretched to fill
+                            the panel) so a small/logo-shaped upload doesn't
+                            get blown up huge and blurry; otherwise a branded
+                            placeholder panel so the layout always keeps its
+                            two-column balance. */}
+                        {contactInfo?.get_in_touch_image ? (
+                            <div style={{
+                                background: '#f5f5f5',
+                                borderRadius: '8px',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                minHeight: '260px',
+                            }}>
+                                <img
+                                    src={contactInfo.get_in_touch_image}
+                                    alt="Get in Touch"
+                                    style={{ maxWidth: '220px', maxHeight: '220px', width: 'auto', height: 'auto', objectFit: 'contain' }}
+                                />
+                            </div>
+                        ) : (
+                            <div style={{
+                                background: 'linear-gradient(135deg, #0a2647 0%, #0499ff 100%)',
+                                borderRadius: '8px',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                gap: '16px',
+                                minHeight: '260px',
+                                color: '#fff',
+                            }}>
+                                <i className="fa fa-paper-plane" style={{ fontSize: '48px', opacity: 0.85 }}></i>
+                                <span style={{ fontSize: '14px', fontWeight: 600, opacity: 0.9 }}>We'd love to hear from you</span>
+                            </div>
+                        )}
                     </div>
                 </div>
             </section>

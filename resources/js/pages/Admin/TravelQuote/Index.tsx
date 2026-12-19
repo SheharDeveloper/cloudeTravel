@@ -1,4 +1,5 @@
 import { Link, router } from '@inertiajs/react';
+import { Toaster } from 'react-hot-toast';
 import { useState } from 'react';
 import { ProtectedRoute } from '@/lib/ProtectedRoute';
 import TravelQuoteFormWizard from '@/components/TravelQuoteFormWizard';
@@ -108,6 +109,8 @@ export default function TravelQuoteIndex({
 
     return (
         <ProtectedRoute>
+            {/* Success / error messages from the quote form */}
+            <Toaster position="top-right" />
             {/* Page Title */}
             <div className="page-title">
                 <nav aria-label="breadcrumb">

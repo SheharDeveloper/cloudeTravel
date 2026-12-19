@@ -2,7 +2,10 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
@@ -13,6 +16,8 @@ class Booking extends Model
 
     protected $fillable = [
         'uid',
+        'owner_type',
+        'owner_id',
         'type',
         'service',
         'first_name',
@@ -71,6 +76,25 @@ class Booking extends Model
     public function notes(): HasMany
     {
         return $this->hasMany(BookingNote::class);
+    }
+
+    /** The website the enquiry was sent from: an Agency, or the superadmin User */
+    public function owner(): MorphTo
+    {
+        return $this->morphTo();
+    }
+
+    /**
+     * Only what the signed-in user may see: agency staff see their own agency's
+     * enquiries; the superadmin sees all of them.
+     */
+    public function scopeVisibleToViewer(Builder $query): Builder
+    {
+        $agencyUser = Auth::guard('agency')->user();
+
+        return $agencyUser
+            ? $query->where('owner_type', Agency::class)->where('owner_id', $agencyUser->agency_id)
+            : $query;
     }
 
     public function getRouteKeyName()

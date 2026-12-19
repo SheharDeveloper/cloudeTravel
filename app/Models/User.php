@@ -7,12 +7,11 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Foundation\Auth\User as Authenticatable;
-use Laravel\Sanctum\HasApiTokens;
 use Illuminate\Support\Str;
 
 class User extends Authenticatable
 {
-    use HasFactory, HasApiTokens;
+    use HasFactory, \Spatie\Permission\Traits\HasRoles;
 
     protected $fillable = [
         'uid',
@@ -20,9 +19,7 @@ class User extends Authenticatable
         'email',
         'password',
         'phone',
-        'phone_number',
         'profile_pic',
-        'profile_photo',
         'type',
         'parent_id',
         'status',
@@ -38,6 +35,67 @@ class User extends Authenticatable
     public function children(): HasMany
     {
         return $this->hasMany(User::class, 'parent_id');
+    }
+
+    public function staffProfile()
+    {
+        return $this->morphOne(StaffProfile::class, 'staffable');
+    }
+
+    public function staffPayment()
+    {
+        return $this->morphOne(StaffPayment::class, 'staffable');
+    }
+
+    /** Working hours (shift, lunch allowed) — used by attendance for hours, the day's pay and lunch over. */
+    public function staffTiming()
+    {
+        return $this->morphOne(StaffTiming::class, 'staffable');
+    }
+
+    public function staffPassport()
+    {
+        return $this->morphOne(StaffPassport::class, 'staffable');
+    }
+
+    public function staffEmergencyContact()
+    {
+        return $this->morphOne(StaffEmergencyContact::class, 'staffable');
+    }
+
+    public function staffEducations()
+    {
+        return $this->morphMany(StaffEducation::class, 'staffable');
+    }
+
+    public function staffTaxDeductions()
+    {
+        return $this->morphMany(StaffTaxDeduction::class, 'staffable');
+    }
+
+    public function staffDocuments()
+    {
+        return $this->morphMany(StaffDocument::class, 'staffable');
+    }
+
+    public function staffActivityLogs()
+    {
+        return $this->morphMany(StaffActivityLog::class, 'staffable');
+    }
+
+    public function attendances()
+    {
+        return $this->morphMany(Attendance::class, 'staffable');
+    }
+
+    public function attendanceHistories()
+    {
+        return $this->morphMany(AttendanceHistory::class, 'staffable');
+    }
+
+    public function assignedTasks()
+    {
+        return $this->morphMany(Task::class, 'assigned_to');
     }
 
     public function agencies(): HasMany

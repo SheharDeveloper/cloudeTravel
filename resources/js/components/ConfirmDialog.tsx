@@ -7,6 +7,9 @@ interface ConfirmDialogProps {
     confirmText?: string;
     cancelText?: string;
     isLoading?: boolean;
+    confirmVariant?: 'danger' | 'primary';
+    // Shown on the confirm button while working (default "Deleting...")
+    loadingText?: string;
 }
 
 export default function ConfirmDialog({
@@ -18,6 +21,8 @@ export default function ConfirmDialog({
     confirmText = 'Delete',
     cancelText = 'Cancel',
     isLoading = false,
+    confirmVariant = 'danger',
+    loadingText = 'Deleting...',
 }: ConfirmDialogProps) {
     if (!isOpen) return null;
 
@@ -48,11 +53,11 @@ export default function ConfirmDialog({
                         </button>
                         <button
                             type="button"
-                            className="btn btn-danger"
+                            className={`btn btn-${confirmVariant}`}
                             onClick={onConfirm}
                             disabled={isLoading}
                         >
-                            {isLoading ? 'Deleting...' : confirmText}
+                            {isLoading ? loadingText : confirmText}
                         </button>
                     </div>
                 </div>
