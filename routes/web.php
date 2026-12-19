@@ -11,6 +11,8 @@ require __DIR__.'/frontend/web.php';
 // Admin Routes (requires authentication via session - Breeze/Inertia)
 // Shared with agencies: an agency manages its own staff and roles.
 Route::middleware('auth:web,agency')->prefix('admin')->group(function () {
+    // Topbar "Arrange sidebar": the signed-in person's own sidebar
+    Route::post('sidebar-preferences', [\App\Http\Controllers\Common\SidebarPreferenceController::class, 'update'])->name('admin.sidebar-preferences');
     require __DIR__.'/backend/staff.php';
     require __DIR__.'/backend/role.php';
     require __DIR__.'/backend/attendance.php';

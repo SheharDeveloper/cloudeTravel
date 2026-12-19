@@ -103,6 +103,9 @@ class HandleInertiaRequests extends Middleware
                     'currentName' => \Illuminate\Support\Facades\Auth::guard($request->session()->get('impersonator_guard'))->user()?->name,
                 ]
                 : null,
+            // The signed-in person's own sidebar arrangement (hidden items go to the topbar)
+            'sidebarPrefs' => fn () => app(\App\Services\SidebarPreferenceService::class)
+                ->get($request->is('client', 'client/*') ? 'client' : 'backend'),
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
 
             // True when the signed-in staff member (not superadmin, not an

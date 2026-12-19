@@ -45,4 +45,6 @@ Route::middleware(EnsureClientOnOwnDomain::class)->prefix('client')->group(funct
     Route::get('documents', [ClientPortalController::class, 'documents'])->name('client.documents');
     Route::get('invoices/{uid}', [ClientPortalController::class, 'invoice'])->name('client.invoices.show');
     Route::post('logout', [ClientPortalController::class, 'logout'])->name('client.logout');
+    // Topbar "Arrange sidebar": the client's own sidebar
+    Route::post('sidebar-preferences', [\App\Http\Controllers\Common\SidebarPreferenceController::class, 'update'])->name('client.sidebar-preferences');
 });

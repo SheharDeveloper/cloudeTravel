@@ -2,9 +2,12 @@ import { clearAuthToken } from '@/lib/api';
 import { useState, useRef, useEffect } from 'react';
 import { router, usePage } from '@inertiajs/react';
 import ShiftCountdown from '@/components/ShiftCountdown';
+import SidebarTopbarControls from '@/components/sidebar/SidebarTopbarControls';
+import { useBackendSections } from './Sidebar';
 
 export default function Navbar() {
-    const { auth, name, authAgency, impersonating, isStaffSession } = usePage().props as any;
+    const { auth, name, authAgency, impersonating, isStaffSession, sidebarPrefs } = usePage().props as any;
+    const menuSections = useBackendSections();
     const user = auth?.user;
     const companyName = authAgency?.agency_name || (name as string) || 'CloudTravel';
     const [stopping, setStopping] = useState(false);
@@ -118,6 +121,9 @@ export default function Navbar() {
 
                             {/* Right side icons */}
                             <ul className="navbar-nav header-right align-items-center">
+
+                                {/* The person's own sidebar: pages taken off it, and "Arrange sidebar" */}
+                                <SidebarTopbarControls sections={menuSections} prefs={sidebarPrefs} menu="backend" saveUrl="/admin/sidebar-preferences" />
 
                                 {/* Staff: time left until the automatic check-out and sign-out */}
                                 {isStaffSession && <ShiftCountdown />}

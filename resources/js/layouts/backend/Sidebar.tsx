@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { usePage } from '@inertiajs/react';
+import { applySidebarPrefs, navKey, type NavSection, type SidebarPrefs } from '@/lib/sidebarPrefs';
 
 // â”€â”€â”€ Menu Data â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
@@ -65,7 +66,7 @@ const getSuperadminMenuItems = (companyName: string): MenuItem[] => [
 
     { type: 'link', icon: 'fa-solid fa-tags', label: 'Visa Type', href: '/admin/visa-types', permission: 'visa.view' },
     { type: 'link', icon: 'fa-solid fa-passport', label: 'Visas', href: '/admin/visa-services', permission: 'visa.view' },
-    { type: 'link', icon: 'fa-solid fa-file-invoice-dollar', label: 'Tax Setup', href: '/admin/tax-setups' },
+    { type: 'link', icon: 'fa-solid fa-file-invoice-dollar', label: 'Tax Setup', href: '/admin/tax-setups', permission: 'tax-setup.view' },
     // PDF forms (e.g. a declaration), assigned to visas
     { type: 'link', icon: 'fa-solid fa-file-pdf', label: 'Forms', href: '/admin/pdf-forms', permission: 'form.view' },
     // The superadmin works on the visa applications agencies send ("Send to Admin");
@@ -74,11 +75,11 @@ const getSuperadminMenuItems = (companyName: string): MenuItem[] => [
 
     { type: 'title', label: 'OPERATIONS' },
 
-    { type: 'link', icon: 'fa-solid fa-list-check', label: 'Task Board', href: '/admin/tasks' },
-    { type: 'link', icon: 'fa-solid fa-calendar-check', label: 'Attendance', href: '/admin/attendance' },
+    { type: 'link', icon: 'fa-solid fa-list-check', label: 'Task Board', href: '/admin/tasks', permission: 'task.view' },
+    { type: 'link', icon: 'fa-solid fa-calendar-check', label: 'Attendance', href: '/admin/attendance', permission: 'attendance.view' },
     { type: 'link', icon: 'fa-solid fa-user-clock', label: 'Staff Settings', href: '/admin/staff-settings', permission: 'staff.edit' },
-    { type: 'link', icon: 'fa-solid fa-file-invoice-dollar', label: 'Salary Slips', href: '/admin/salary-slips' },
-    { type: 'link', icon: 'fa-solid fa-umbrella-beach', label: 'Leave', href: '/admin/leave' },
+    { type: 'link', icon: 'fa-solid fa-file-invoice-dollar', label: 'Salary Slips', href: '/admin/salary-slips', permission: 'salary-slip.view' },
+    { type: 'link', icon: 'fa-solid fa-umbrella-beach', label: 'Leave', href: '/admin/leave', permission: 'leave.view' },
 
     { type: 'title', label: 'PEOPLE & ACCESS' },
 
@@ -90,7 +91,7 @@ const getSuperadminMenuItems = (companyName: string): MenuItem[] => [
     { type: 'title', label: 'BOOKINGS & SALES' },
 
     { type: 'link', icon: 'fa-solid fa-calendar-check', label: 'Bookings', href: '/admin/bookings', permission: 'booking.view' },
-    { type: 'link', icon: 'fa-solid fa-file-invoice', label: 'Service Bookings', href: '/admin/service-bookings' },
+    { type: 'link', icon: 'fa-solid fa-file-invoice', label: 'Service Bookings', href: '/admin/service-bookings', permission: 'service-booking.view' },
     SUPERADMIN_INVOICES_MENU,
     { type: 'link', icon: 'fa-solid fa-envelope', label: 'Contact Requests', href: '/admin/contact-requests', permission: 'contact-request.view' },
     // Travel Quotes are agency-only now (each agency creates its own): hidden for the superadmin
@@ -117,7 +118,7 @@ const getSuperadminMenuItems = (companyName: string): MenuItem[] => [
     { type: 'title', label: 'CONTENT & DOCUMENTS' },
 
     { type: 'link', icon: 'fa-solid fa-file-pdf', label: 'Documents', href: '/admin/documents', permission: 'document.view' },
-    { type: 'link', icon: 'fa-solid fa-globe', label: 'Countries', href: '/admin/countries' },
+    { type: 'link', icon: 'fa-solid fa-globe', label: 'Countries', href: '/admin/countries', permission: 'country.view' },
 ];
 
 // â”€â”€ Agency menu (Agency Management is superadmin-only) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -130,11 +131,11 @@ const getAgencyMenuItems = (agencyName: string, serviceItems: MenuItem[]): MenuI
 
     { type: 'title', label: 'OPERATIONS' },
 
-    { type: 'link', icon: 'fa-solid fa-list-check', label: 'Task Board', href: '/admin/tasks' },
-    { type: 'link', icon: 'fa-solid fa-calendar-check', label: 'Attendance', href: '/admin/attendance' },
+    { type: 'link', icon: 'fa-solid fa-list-check', label: 'Task Board', href: '/admin/tasks', permission: 'task.view' },
+    { type: 'link', icon: 'fa-solid fa-calendar-check', label: 'Attendance', href: '/admin/attendance', permission: 'attendance.view' },
     { type: 'link', icon: 'fa-solid fa-user-clock', label: 'Staff Settings', href: '/admin/staff-settings', permission: 'staff.edit' },
-    { type: 'link', icon: 'fa-solid fa-file-invoice-dollar', label: 'Salary Slips', href: '/admin/salary-slips' },
-    { type: 'link', icon: 'fa-solid fa-umbrella-beach', label: 'Leave', href: '/admin/leave' },
+    { type: 'link', icon: 'fa-solid fa-file-invoice-dollar', label: 'Salary Slips', href: '/admin/salary-slips', permission: 'salary-slip.view' },
+    { type: 'link', icon: 'fa-solid fa-umbrella-beach', label: 'Leave', href: '/admin/leave', permission: 'leave.view' },
 
     { type: 'title', label: 'PEOPLE & ACCESS' },
 
@@ -145,10 +146,10 @@ const getAgencyMenuItems = (agencyName: string, serviceItems: MenuItem[]): MenuI
     { type: 'title', label: 'BOOKINGS & SALES' },
 
     { type: 'link', icon: 'fa-solid fa-calendar-check', label: 'Bookings', href: '/admin/bookings', permission: 'booking.view' },
-    { type: 'link', icon: 'fa-solid fa-file-invoice', label: 'Service Bookings', href: '/admin/service-bookings' },
+    { type: 'link', icon: 'fa-solid fa-file-invoice', label: 'Service Bookings', href: '/admin/service-bookings', permission: 'service-booking.view' },
     INVOICES_MENU,
     // The agency's own travel quotes (only the agency's: each agency creates its own)
-    { type: 'link', icon: 'fa-solid fa-quote-left', label: 'Travel Quotes', href: '/admin/travel-quote' },
+    { type: 'link', icon: 'fa-solid fa-quote-left', label: 'Travel Quotes', href: '/admin/travel-quote', permission: 'travel-quote.view' },
 
     // The agency's own public website: with "website.manage" (every new agency gets it)
     { type: 'title', label: 'WEBSITE' },
@@ -331,9 +332,12 @@ function DropdownItem({ icon, label, children, activeHref }: { icon: string; lab
 
 // â”€â”€â”€ Sidebar â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
-export default function Sidebar() {
+/**
+ * The menu this session may see (permissions, the agency's services), as
+ * sections: the topbar's "Arrange sidebar" works on the same list.
+ */
+export function useBackendSections(): NavSection[] {
     const { name, authAgency, authPermissions, isStaffSession, agencyServices } = usePage().props as any;
-    const { url } = usePage();
     const companyName = authAgency?.agency_name || (name as string) || 'CloudTravel';
     // Staff need the page's permission; the agency owner gets every service the superadmin assigned.
     const canSee = (permission?: string) =>
@@ -351,13 +355,29 @@ export default function Sidebar() {
         return !item.permission || !authPermissions || authPermissions.includes(item.permission);
     };
 
-    // Drop links the session lacks, then any section title left with no links.
-    const kept = allItems.filter(allowed);
-    const menuItems = kept.filter((item, i) => {
-        if (item.type !== 'title') return true;
-        const next = kept[i + 1];
-        return next !== undefined && next.type !== 'title';
-    });
+    // Section by section (a title starts one); sections left with no links are dropped
+    const sections: NavSection[] = [];
+    for (const item of allItems.filter(allowed)) {
+        if (item.type === 'title') { sections.push({ title: item.label, entries: [] }); continue; }
+        if (!sections.length) sections.push({ title: null, entries: [] });
+        sections[sections.length - 1].entries.push(item.type === 'link'
+            ? { key: navKey(item), type: 'link', icon: item.icon, label: item.label, href: item.href }
+            : { key: navKey(item), type: 'dropdown', icon: item.icon, label: item.label, children: item.children });
+    }
+    return sections.filter((sec) => sec.entries.length > 0);
+}
+
+export default function Sidebar() {
+    const { sidebarPrefs } = usePage().props as { sidebarPrefs?: SidebarPrefs };
+    const { url } = usePage();
+    // The person's own arrangement: their order, without the items they moved to the topbar
+    const sections = applySidebarPrefs(useBackendSections(), sidebarPrefs).visible;
+    const menuItems: MenuItem[] = sections.flatMap((sec) => [
+        ...(sec.title ? [{ type: 'title' as const, label: sec.title }] : []),
+        ...sec.entries.map((e): MenuItem => e.type === 'link'
+            ? { type: 'link', icon: e.icon, label: e.label, href: e.href ?? '#' }
+            : { type: 'dropdown', icon: e.icon, label: e.label, children: e.children ?? [] }),
+    ]);
     const activeHref = bestHref(menuItems, url || '');
 
     return (

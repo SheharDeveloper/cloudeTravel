@@ -132,7 +132,8 @@ class Agency extends Model
     }
 
     /** Permissions every new agency gets: its website settings (Home, Contact Info). */
-    public const DEFAULT_PERMISSIONS = ['website.manage'];
+    // Every new agency: its website, and the everyday pages (sidebar shows only what's permitted)
+    public const DEFAULT_PERMISSIONS = ['website.manage', 'task.view', 'attendance.view', 'salary-slip.view', 'leave.view', 'service-booking.view'];
 
     /** Gives the agency the default permissions it doesn't have yet (those that exist). */
     public function grantDefaultPermissions(): void

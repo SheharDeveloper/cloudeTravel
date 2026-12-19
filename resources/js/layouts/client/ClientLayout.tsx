@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Head, router, usePage } from '@inertiajs/react';
+import SidebarTopbarControls from '@/components/sidebar/SidebarTopbarControls';
+import { applySidebarPrefs, type NavSection, type SidebarPrefs } from '@/lib/sidebarPrefs';
 
 export interface PortalInfo {
     agencyName: string | null;
@@ -14,6 +16,10 @@ const MENU = [
     { href: '/client/invoices', label: 'Invoices', icon: 'fa fa-file-invoice', exact: false },
     { href: '/client/documents', label: 'My Documents', icon: 'fa fa-folder-open', exact: false },
     { href: '/client/settings', label: 'Profile Settings', icon: 'fa fa-user-cog', exact: false },
+];
+// The client arranges these from the top bar too (hidden ones are listed there)
+const SECTIONS: NavSection[] = [
+    { title: 'MY ACCOUNT', entries: MENU.map((m) => ({ key: m.href, type: 'link' as const, icon: m.icon, label: m.label, href: m.href, exact: m.exact })) },
 ];
 
 // Below this width the sidebar slides over the page (hidden until the menu button)
@@ -45,7 +51,8 @@ function applyBodyAttrs() {
  * bar), with the agency's logo and name, and the client's own menu.
  */
 export default function ClientLayout({ title, children }: { title: string; children: React.ReactNode }) {
-    const { portal, flash } = usePage().props as unknown as { portal: PortalInfo; flash?: { success?: string | null } };
+    const { portal, flash, sidebarPrefs } = usePage().props as unknown as { portal: PortalInfo; flash?: { success?: string | null }; sidebarPrefs?: SidebarPrefs };
+    const visible = applySidebarPrefs(SECTIONS, sidebarPrefs).visible;
     const url = usePage().url;
     // The hamburger folds the sidebar (the theme's "menu-toggle")
     const [folded, setFolded] = useState(false);
@@ -94,7 +101,8 @@ export default function ClientLayout({ title, children }: { title: string; child
                                     <h5 className="mb-0 text-primary fw-bold">{portal.agencyName}</h5>
                                 </div>
                                 <ul className="navbar-nav header-right align-items-center">
-                                    <li className="nav-item">
+                                    <SidebarTopbarControls sections={SECTIONS} prefs={sidebarPrefs} menu="client" saveUrl="/client/sidebar-preferences" buttonClass="btn btn-light btn-sm mx-1" />
+                                    <li className="nav-item ms-2">
                                         <div className="client-user">
                                             <div className="avatar-initial">{(portal.clientName || '?').charAt(0).toUpperCase()}</div>
                                             <div className="client-user-text lh-sm">
@@ -118,19 +126,22 @@ export default function ClientLayout({ title, children }: { title: string; child
                 <div className="deznav">
                     <div className="deznav-scroll">
                         <ul className="metismenu" id="menu">
-                            <li className="menu-title">MY ACCOUNT</li>
-                            {MENU.map((item) => {
-                                const path = url.split('?')[0];
-                                const active = item.exact ? path === item.href : path.startsWith(item.href);
-                                return (
-                                    <li key={item.href} className={active ? 'mm-active' : ''}>
-                                        <a href={item.href} className={active ? 'client-active' : ''} onClick={() => setFolded(false)}>
-                                            <div className="menu-icon"><i className={item.icon}></i></div>
-                                            <span className="nav-text ms-2">{item.label}</span>
-                                        </a>
-                                    </li>
-                                );
-                            })}
+                            {visible.map((section) => [
+                                section.title && <li key={`t-${section.title}`} className="menu-title">{section.title}</li>,
+                                ...section.entries.map((item) => {
+                                    const path = url.split('?')[0];
+                                    const href = item.href ?? '#';
+                                    const active = item.exact ? path === href : path.startsWith(href);
+                                    return (
+                                        <li key={item.key} className={active ? 'mm-active' : ''}>
+                                            <a href={href} className={active ? 'client-active' : ''} onClick={() => setFolded(false)}>
+                                                <div className="menu-icon"><i className={item.icon}></i></div>
+                                                <span className="nav-text ms-2">{item.label}</span>
+                                            </a>
+                                        </li>
+                                    );
+                                }),
+                            ])}
                         </ul>
                     </div>
                 </div>
