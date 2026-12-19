@@ -102,7 +102,7 @@ export function createAircraft(): AircraftRig {
  * A glowing ribbon that follows a moving point (the aircraft's tail) and fades
  * out along its length. Call update() each frame.
  */
-export function createTrail(length = 80, width = 0.05, color = '#00d9ff', spacing = 0.03) {
+export function createTrail(length = 80, width = 0.05, color = '#00d9ff', spacing = 0.03, additive = true) {
     const positions = new Float32Array(length * 2 * 3);
     const colors = new Float32Array(length * 2 * 4);
     const geo = new THREE.BufferGeometry();
@@ -115,7 +115,7 @@ export function createTrail(length = 80, width = 0.05, color = '#00d9ff', spacin
     }
     geo.setIndex(index);
     const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
-        vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+        vertexColors: true, transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, side: THREE.DoubleSide,
     }));
     mesh.frustumCulled = false;
 

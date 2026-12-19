@@ -40,7 +40,7 @@ export function createTravelScene(container: HTMLElement, opts: SceneOptions): (
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
     renderer.setClearColor(0x000000, 0);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 1.0;
     renderer.shadowMap.enabled = high;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     container.appendChild(renderer.domElement);
@@ -51,14 +51,14 @@ export function createTravelScene(container: HTMLElement, opts: SceneOptions): (
     const pmrem = new THREE.PMREMGenerator(renderer);
     const envScene = new RoomEnvironment();
     scene.environment = pmrem.fromScene(envScene, 0.04).texture;
-    scene.environmentIntensity = 0.55;
+    scene.environmentIntensity = 0.85;
 
     const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 100);
     const camBase = new THREE.Vector3(0, 0.9, 11);
     const lookAt = new THREE.Vector3(0, 0.55, 0);
 
     // lights
-    scene.add(new THREE.HemisphereLight('#7fb4ff', '#06122a', 0.7));
+    scene.add(new THREE.HemisphereLight('#ffffff', '#9fb6d0', 1.3)); // daylight
     const key = new THREE.DirectionalLight('#fff3e0', 2.0);
     key.position.set(4, 6, 7);
     key.castShadow = high;
@@ -67,10 +67,10 @@ export function createTravelScene(container: HTMLElement, opts: SceneOptions): (
     key.shadow.camera.right = key.shadow.camera.top = 3;
     key.shadow.bias = -0.0005;
     scene.add(key);
-    const rim = new THREE.DirectionalLight('#00b4ff', 2.6);
+    const rim = new THREE.DirectionalLight('#bfe3ff', 1.6);
     rim.position.set(-5, 3, -4);
     scene.add(rim);
-    const glow = new THREE.PointLight('#00c8ff', 7, 7, 2);
+    const glow = new THREE.PointLight('#00c8ff', 4, 7, 2);
     glow.position.set(0, -1.5, 0.8);
     scene.add(glow);
 
@@ -92,7 +92,8 @@ export function createTravelScene(container: HTMLElement, opts: SceneOptions): (
     holder.scale.setScalar(1.45);
     holder.add(passport.root);
     scene.add(holder);
-    const holderY = -0.05;
+    // stands on the plinth: passport is H tall, centred on the holder, plinth top is at -2.05 + 0.045
+    const holderY = -2.005 + (PASSPORT.H / 2) * 1.45;
 
     // particles
     const particles = createParticles(high ? 380 : 120, undefined, renderer.getPixelRatio());
@@ -102,7 +103,7 @@ export function createTravelScene(container: HTMLElement, opts: SceneOptions): (
     const aircraft = createAircraft();
     aircraft.root.scale.setScalar(0.46);
     scene.add(aircraft.root);
-    const trail = createTrail(high ? 70 : 50, 0.02, '#00d9ff', 0.028);
+    const trail = createTrail(high ? 70 : 50, 0.022, '#4fb8ff', 0.028, false);
     scene.add(trail.mesh);
     const flightPath = new THREE.CatmullRomCurve3([
         new THREE.Vector3(-6.8, -0.4, 1.6),
@@ -184,8 +185,7 @@ export function createTravelScene(container: HTMLElement, opts: SceneOptions): (
         last = now;
         time += dt;
 
-        holder.position.y = holderY + Math.sin(time * 1.1) * 0.07;
-        holder.rotation.z = Math.sin(time * 0.7) * 0.015;
+        holder.position.y = holderY; // rests on the platform, no floating
         globe.spin.rotation.y += dt * 0.07;
         globe.update(time, camera);
         platform.update(time);

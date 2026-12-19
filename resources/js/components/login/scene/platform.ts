@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { dashedRing, dotTexture, glowTexture, platformDial } from './textures';
+import { canvasTexture, dotTexture, glowTexture, platformDial } from './textures';
 
 /** The circular plinth the passport floats over: metal disc, glowing rings, light beam, floor glow */
 export interface PlatformRig {
@@ -14,55 +14,50 @@ export function createPlatform(radius = 1.6): PlatformRig {
     const root = new THREE.Group();
     const flat = (m: THREE.Mesh, y: number) => { m.rotation.x = -Math.PI / 2; m.position.y = y; root.add(m); return m; };
 
-    // glow pool on the floor
-    flat(new THREE.Mesh(new THREE.PlaneGeometry(radius * 5, radius * 5), additive({ map: glowTexture('rgba(0,200,255,.55)', 'rgba(0,120,255,.18)'), opacity: 0.9 })), -0.12);
+    // soft blue light on the floor around it
+    flat(new THREE.Mesh(new THREE.PlaneGeometry(radius * 4, radius * 4), additive({ map: glowTexture('rgba(0,160,255,.45)', 'rgba(0,120,255,.14)'), opacity: 0.45 })), -0.065);
+    // glow ring hugging the base (bright just outside the rim, fading outwards)
+    const halo = canvasTexture(512, 512, (g, w) => {
+        const c = w / 2;
+        const r = g.createRadialGradient(c, c, 0, c, c, c);
+        r.addColorStop(0, 'rgba(0,150,255,0)');
+        r.addColorStop(0.62, 'rgba(0,150,255,0)');
+        r.addColorStop(0.7, 'rgba(60,190,255,.95)');
+        r.addColorStop(0.8, 'rgba(0,150,255,.35)');
+        r.addColorStop(1, 'rgba(0,120,255,0)');
+        g.fillStyle = r;
+        g.fillRect(0, 0, w, w);
+    });
+    flat(new THREE.Mesh(new THREE.PlaneGeometry(radius * 3.1, radius * 3.1), additive({ map: halo, opacity: 0.9 })), -0.06);
 
-    // metal plinth (two tiers)
-    const metal = new THREE.MeshStandardMaterial({ color: '#0b1d3a', metalness: 0.9, roughness: 0.3 });
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(radius * 1.06, radius * 1.12, 0.12, 96), metal);
-    base.position.y = -0.06;
-    const top = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius * 1.03, 0.1, 96), metal);
-    top.position.y = 0.05;
-    base.receiveShadow = top.receiveShadow = true;
-    root.add(base, top);
+    // slim glossy disc with a darker lip underneath
+    const top = new THREE.Mesh(
+        new THREE.CylinderGeometry(radius, radius * 1.015, 0.09, 128),
+        new THREE.MeshPhysicalMaterial({ color: '#eef3f8', metalness: 0.55, roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.05 }),
+    );
+    top.receiveShadow = true;
+    const lip = new THREE.Mesh(
+        new THREE.CylinderGeometry(radius * 1.03, radius * 1.05, 0.035, 128),
+        new THREE.MeshStandardMaterial({ color: '#aebccc', metalness: 0.8, roughness: 0.25 }),
+    );
+    lip.position.y = -0.06;
+    root.add(top, lip);
 
-    // glowing edge rings
+    // bright blue rim light: top edge and around the lip
     const edge = (r: number, y: number, tube: number, opacity: number) => {
-        const m = new THREE.Mesh(new THREE.TorusGeometry(r, tube, 8, 160), additive({ color: '#00d9ff', opacity }));
+        const m = new THREE.Mesh(new THREE.TorusGeometry(r, tube, 12, 192), additive({ color: '#2fb5ff', opacity }));
         m.rotation.x = Math.PI / 2;
         m.position.y = y;
         root.add(m);
     };
-    edge(radius * 1.005, 0.1, 0.012, 1);
-    edge(radius * 1.115, -0.115, 0.01, 0.75);
+    edge(radius * 1.004, 0.045, 0.014, 0.9);
+    edge(radius * 1.045, -0.045, 0.026, 1);
 
-    // dials on top: static rings + counter-rotating arcs
-    const rings = flat(new THREE.Mesh(new THREE.CircleGeometry(radius * 0.98, 96), additive({ map: platformDial('rings'), opacity: 0.85 })), 0.102);
-    const arcs = flat(new THREE.Mesh(new THREE.CircleGeometry(radius * 0.98, 96), additive({ map: platformDial('arcs'), opacity: 0.9 })), 0.104);
-
-    // floor rings around the plinth
-    const ringTex = dashedRing();
-    const floor1 = flat(new THREE.Mesh(new THREE.CircleGeometry(radius * 1.45, 96), additive({ map: ringTex, opacity: 0.55 })), -0.115);
-    const floor2 = flat(new THREE.Mesh(new THREE.CircleGeometry(radius * 1.8, 96), additive({ map: ringTex, opacity: 0.28 })), -0.116);
-
-    // soft light beam rising from the dial
-    const beam = new THREE.Mesh(
-        new THREE.CylinderGeometry(radius * 0.8, radius * 0.95, 2.4, 64, 1, true),
-        new THREE.ShaderMaterial({
-            transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-            uniforms: { uColor: { value: new THREE.Color('#00b8ff') } },
-            vertexShader: /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
-            fragmentShader: /* glsl */ `uniform vec3 uColor; varying vec2 vUv; void main(){ gl_FragColor = vec4(uColor, pow(1.0 - vUv.y, 2.2) * 0.16); }`,
-        }),
-    );
-    beam.position.y = 1.3;
-    root.add(beam);
+    // faint concentric rings on the glossy top
+    const rings = flat(new THREE.Mesh(new THREE.CircleGeometry(radius * 0.97, 96), additive({ map: platformDial('rings'), opacity: 0.28 })), 0.047);
 
     function update(time: number) {
-        arcs.rotation.z = time * 0.35;
-        rings.rotation.z = -time * 0.08;
-        floor1.rotation.z = -time * 0.12;
-        floor2.rotation.z = time * 0.06;
+        rings.rotation.z = -time * 0.05;
     }
 
     return { root, update };

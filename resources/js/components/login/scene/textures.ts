@@ -363,62 +363,39 @@ export function visaPage() {
     });
 }
 
-/** Round "APPROVED" ink stamp with worn edges */
+/** Red rectangular "APPROVED" ink stamp with worn edges (2:1) */
 export function stampTexture() {
-    return canvasTexture(512, 512, (g, w) => {
-        const ink = '#0f8a4b';
-        const c = w / 2;
-        g.translate(c, c);
-        g.rotate(-0.2);
+    return canvasTexture(512, 256, (g, w, h) => {
+        const ink = '#d7263d';
         g.strokeStyle = ink;
         g.fillStyle = ink;
-        g.lineWidth = 14;
+        g.lineWidth = 12;
         g.beginPath();
-        g.arc(0, 0, 228, 0, Math.PI * 2);
+        g.roundRect(14, 14, w - 28, h - 28, 22);
         g.stroke();
-        g.lineWidth = 5;
+        g.lineWidth = 4;
         g.beginPath();
-        g.arc(0, 0, 196, 0, Math.PI * 2);
+        g.roundRect(34, 34, w - 68, h - 68, 12);
         g.stroke();
-
-        const arcText = (text: string, radius: number, start: number, dir: 1 | -1) => {
-            g.font = '800 38px Arial, sans-serif';
-            g.textAlign = 'center';
-            g.textBaseline = 'middle';
-            const step = 0.135;
-            const total = step * (text.length - 1);
-            [...text].forEach((ch, i) => {
-                const a = start + dir * (i * step - total / 2);
-                g.save();
-                g.rotate(a);
-                g.translate(0, -radius * dir);
-                g.fillText(ch, 0, 0);
-                g.restore();
-            });
-        };
-        arcText('VISA APPROVED', 160, 0, 1);
-        arcText('IMMIGRATION', 160, Math.PI, -1);
-
-        g.fillRect(-205, -52, 410, 104);
-        g.fillStyle = '#ffffff';
-        g.font = '900 76px Arial, sans-serif';
+        // fit the word inside the inner frame whatever font the browser picks
+        let size = 92;
+        g.font = `900 ${size}px Arial, sans-serif`;
+        const room = w - 100;
+        const wide = g.measureText('APPROVED').width;
+        if (wide > room) {
+            size = Math.floor((size * room) / wide);
+            g.font = `900 ${size}px Arial, sans-serif`;
+        }
         g.textAlign = 'center';
         g.textBaseline = 'middle';
-        g.fillText('APPROVED', 0, 4);
-        g.fillStyle = ink;
-        g.font = '700 30px "Courier New", monospace';
-        g.fillText('18 DEC 2026', 0, 88);
-        g.font = '700 34px Arial';
-        g.fillText('★', -150, 88);
-        g.fillText('★', 150, 88);
+        g.fillText('APPROVED', w / 2, h / 2 + 4);
 
         // worn ink
-        g.setTransform(1, 0, 0, 1, 0, 0);
         g.globalCompositeOperation = 'destination-out';
-        for (let i = 0; i < 2600; i++) {
+        for (let i = 0; i < 1800; i++) {
             g.globalAlpha = Math.random() * 0.8;
             g.beginPath();
-            g.arc(Math.random() * w, Math.random() * w, Math.random() * 2.6, 0, Math.PI * 2);
+            g.arc(Math.random() * w, Math.random() * h, Math.random() * 2.4, 0, Math.PI * 2);
             g.fill();
         }
     });

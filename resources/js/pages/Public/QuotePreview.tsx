@@ -100,12 +100,7 @@ const formatDate = (dateString: string | null) => {
     }
 };
 
-/** Whose logo and contact details the customer sees: the agency that made the quote */
-interface Brand { name: string; logo: string; email?: string | null; phone?: string | null; address?: string | null }
-
-export default function QuotePreview({ travelQuote, hasPreviousFeedback, feedbackStatus, deviceMatch, previousDeviceInfo, brand }: { travelQuote: TravelQuote; hasPreviousFeedback?: boolean; feedbackStatus?: string; deviceMatch?: boolean; previousDeviceInfo?: any; brand?: Brand }) {
-    const b: Brand = brand ?? { name: 'CloudTravel Ltd', logo: '/images/newlogo.jpeg' };
-    const telHref = (phone: string) => `tel:${phone.replace(/[^0-9+]/g, '')}`;
+export default function QuotePreview({ travelQuote, hasPreviousFeedback, feedbackStatus, deviceMatch, previousDeviceInfo }: { travelQuote: TravelQuote; hasPreviousFeedback?: boolean; feedbackStatus?: string; deviceMatch?: boolean; previousDeviceInfo?: any }) {
     const [activeModal, setActiveModal] = useState<'accept' | 'reject' | null>(null);
     const [rejectReason, setRejectReason] = useState('');
     const [submitted, setSubmitted] = useState(false);
@@ -290,11 +285,13 @@ export default function QuotePreview({ travelQuote, hasPreviousFeedback, feedbac
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    padding: '18px 16px 10px',
+                    padding: '12px 0',
                     position: 'relative',
+                    marginTop: '-50px',
+                    marginBottom: '-30px'
+
                 }}>
-                    {/* Any agency logo shape fits whole (wide or square), never cropped */}
-                    <img src={b.logo} alt={b.name} style={{ maxWidth: '220px', maxHeight: '90px', width: 'auto', height: 'auto', objectFit: 'contain', display: 'block' }} />
+                    <img src="/images/newlogo.jpeg" alt="CloudTravel" style={{ width: '140px', height: '140px', objectFit: 'contain' }} />
                 </div>
 
                 {/* Show Content Only if Quote NOT Expired AND NO Previous Feedback */}
@@ -326,9 +323,7 @@ export default function QuotePreview({ travelQuote, hasPreviousFeedback, feedbac
 
                 {/* Accommodation Section */}
                 <div style={{ padding: '16px 18px 4px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', fontWeight: 700, color: '#1e6fe0', textTransform: 'uppercase', letterSpacing: '0.4px', marginBottom: '10px' }}>
-                        🏨 Accommodation
-                    </div>
+                  
                     <div style={{ display: 'flex', background: '#f4f6f9', borderRadius: '12px', padding: '12px 6px', textAlign: 'center' }}>
                         <div style={{ flex: 1, borderRight: '1px solid #e7ebf0' }}>
                             <div style={{ fontSize: '10px', color: '#8b93a1', textTransform: 'uppercase', letterSpacing: '0.4px', marginBottom: '4px' }}>Check-in</div>
@@ -343,14 +338,14 @@ export default function QuotePreview({ travelQuote, hasPreviousFeedback, feedbac
                             <div style={{ fontSize: '13px', fontWeight: 700, color: '#1a2233' }}>{travelQuote.night}</div>
                         </div>
                     </div>
-                    <div style={{ textAlign: 'center', fontSize: '12.5px', color: '#5b6472', padding: '10px 0 2px' }}>{travelQuote.half_board || 'Standard Board'}</div>
+                    {/* <div style={{ textAlign: 'center', fontSize: '12.5px', color: '#5b6472', padding: '10px 0 2px' }}>{travelQuote.half_board || 'Standard Board'}</div> */}
                 </div>
 
                 {/* Hotels Section */}
                 {travelQuote.hotel_details && travelQuote.hotel_details.length > 0 && (
                     <div style={{ padding: '16px 18px 4px' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', fontWeight: 700, color: '#1e6fe0', textTransform: 'uppercase', letterSpacing: '0.4px', marginBottom: '10px' }}>
-                            🏨 Hotels
+                            🏨 Accommodation
                         </div>
                         <div className="qp-grid" style={{ marginBottom: '12px' }}>
                         {travelQuote.hotel_details.map((hotel: any, idx: number) => (
@@ -618,19 +613,15 @@ export default function QuotePreview({ travelQuote, hasPreviousFeedback, feedbac
                             <div style={{ fontSize: '12px', color: '#5b6472', lineHeight: 2 }}>
                                 <div style={{ marginBottom: '10px', paddingBottom: '10px', borderBottom: '1px solid #e7ebf0' }}>
                                     <div style={{ fontWeight: 700, color: '#1e6fe0', marginBottom: '4px' }}>📧 Email:</div>
-                                    {b.email ? (
-                                        <a href={`mailto:${b.email}`} style={{ color: '#1e6fe0', textDecoration: 'none', fontWeight: 500, fontSize: '13px' }}>
-                                            {b.email}
-                                        </a>
-                                    ) : '—'}
+                                    <a href="mailto:info@cloudtravel.com" style={{ color: '#1e6fe0', textDecoration: 'none', fontWeight: 500, fontSize: '13px' }}>
+                                        info@cloudtravel.com
+                                    </a>
                                 </div>
                                 <div style={{ marginBottom: '10px', paddingBottom: '10px', borderBottom: '1px solid #e7ebf0' }}>
                                     <div style={{ fontWeight: 700, color: '#1e6fe0', marginBottom: '4px' }}>📱 Phone:</div>
-                                    {b.phone ? (
-                                        <a href={telHref(b.phone)} style={{ color: '#1e6fe0', textDecoration: 'none', fontWeight: 500, fontSize: '13px' }}>
-                                            {b.phone}
-                                        </a>
-                                    ) : '—'}
+                                    <a href="tel:+441234567890" style={{ color: '#1e6fe0', textDecoration: 'none', fontWeight: 500, fontSize: '13px' }}>
+                                        +44 (0) 123 456 7890
+                                    </a>
                                 </div>
                                 <div style={{ marginBottom: '10px', paddingBottom: '10px', borderBottom: '1px solid #e7ebf0' }}>
                                     <div style={{ fontWeight: 700, color: '#1e6fe0', marginBottom: '4px' }}>🕐 Business Hours:</div>
@@ -642,8 +633,8 @@ export default function QuotePreview({ travelQuote, hasPreviousFeedback, feedbac
                                 <div style={{ marginBottom: '10px', paddingBottom: '10px', borderBottom: '1px solid #e7ebf0' }}>
                                     <div style={{ fontWeight: 700, color: '#1e6fe0', marginBottom: '4px' }}>📍 Office:</div>
                                     <div style={{ fontSize: '11px', color: '#5b6472' }}>
-                                        {b.name}
-                                        {b.address && <><br/>{b.address}</>}
+                                        CloudTravel Ltd<br/>
+                                        London, United Kingdom
                                     </div>
                                 </div>
                                 <div>
@@ -742,11 +733,11 @@ export default function QuotePreview({ travelQuote, hasPreviousFeedback, feedbac
                                 <div style={{ fontSize: '12px', color: '#5b6472', lineHeight: 1.8 }}>
                                     <div style={{ marginBottom: '8px', paddingBottom: '8px', borderBottom: '1px solid #e7ebf0' }}>
                                         <strong style={{ color: '#1e6fe0' }}>📧 Email:</strong><br/>
-                                        {b.email ? <a href={`mailto:${b.email}`} style={{ color: '#1e6fe0', textDecoration: 'none', fontSize: '11px' }}>{b.email}</a> : '—'}
+                                        <a href="mailto:info@cloudtravel.com" style={{ color: '#1e6fe0', textDecoration: 'none', fontSize: '11px' }}>info@cloudtravel.com</a>
                                     </div>
                                     <div style={{ marginBottom: '8px', paddingBottom: '8px', borderBottom: '1px solid #e7ebf0' }}>
                                         <strong style={{ color: '#1e6fe0' }}>📱 Phone:</strong><br/>
-                                        {b.phone ? <a href={telHref(b.phone)} style={{ color: '#1e6fe0', textDecoration: 'none', fontSize: '11px' }}>{b.phone}</a> : '—'}
+                                        <a href="tel:+441234567890" style={{ color: '#1e6fe0', textDecoration: 'none', fontSize: '11px' }}>+44 (0) 123 456 7890</a>
                                     </div>
                                     <div style={{ fontSize: '11px', color: '#8b93a1' }}>
                                         <strong style={{ color: '#1e6fe0' }}>🕐 Hours:</strong><br/>

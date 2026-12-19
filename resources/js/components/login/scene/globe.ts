@@ -52,6 +52,26 @@ export function createGlobe(radius: number, pointCount: number, maskUrl: string,
     const spin = new THREE.Group();
     root.add(spin);
 
+    // solid blue core (daylight: the globe must read against a bright sky)
+    const core = new THREE.Mesh(
+        new THREE.SphereGeometry(radius * 0.995, 64, 64),
+        new THREE.ShaderMaterial({
+            uniforms: { uCenter: { value: new THREE.Color('#3d9dff') }, uEdge: { value: new THREE.Color('#0a4fc4') } },
+            vertexShader: /* glsl */ `
+                varying vec3 vN; varying vec3 vV;
+                void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); vN = normalize(normalMatrix*normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix*mv; }`,
+            fragmentShader: /* glsl */ `
+                uniform vec3 uCenter; uniform vec3 uEdge; varying vec3 vN; varying vec3 vV;
+                void main(){
+                    float f = max(dot(vN, vV), 0.0);
+                    vec3 c = mix(uEdge, uCenter, pow(f, 0.8));
+                    c += vec3(0.25, 0.32, 0.4) * pow(max(dot(vN, normalize(vec3(-0.5, 0.6, 0.6))), 0.0), 6.0); // soft highlight
+                    gl_FragColor = vec4(c, 1.0);
+                }`,
+        }),
+    );
+    root.add(core);
+
     // Fresnel shell
     const shell = new THREE.Mesh(
         new THREE.SphereGeometry(radius * 1.01, 64, 64),
@@ -59,7 +79,7 @@ export function createGlobe(radius: number, pointCount: number, maskUrl: string,
             transparent: true,
             depthWrite: false,
             blending: THREE.AdditiveBlending,
-            uniforms: { uColor: { value: new THREE.Color('#0a9dff') } },
+            uniforms: { uColor: { value: new THREE.Color('#8fd3ff') } },
             vertexShader: /* glsl */ `
                 varying vec3 vN; varying vec3 vV;
                 void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); vN = normalize(normalMatrix*normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix*mv; }`,
@@ -92,7 +112,7 @@ export function createGlobe(radius: number, pointCount: number, maskUrl: string,
     }
     const gridGeo = new THREE.BufferGeometry();
     gridGeo.setAttribute('position', new THREE.Float32BufferAttribute(grid, 3));
-    spin.add(new THREE.LineSegments(gridGeo, new THREE.LineBasicMaterial({ color: '#00d9ff', transparent: true, opacity: 0.07, depthWrite: false, blending: THREE.AdditiveBlending })));
+    spin.add(new THREE.LineSegments(gridGeo, new THREE.LineBasicMaterial({ color: '#bfe9ff', transparent: true, opacity: 0.12, depthWrite: false, blending: THREE.AdditiveBlending })));
 
     // routes with travelling pulses
     const routeMats: THREE.ShaderMaterial[] = [];
@@ -109,7 +129,7 @@ export function createGlobe(radius: number, pointCount: number, maskUrl: string,
             transparent: true,
             depthWrite: false,
             blending: THREE.AdditiveBlending,
-            uniforms: { uTime: { value: 0 }, uOffset: { value: i * 0.37 }, uColor: { value: new THREE.Color('#00d9ff') } },
+            uniforms: { uTime: { value: 0 }, uOffset: { value: i * 0.37 }, uColor: { value: new THREE.Color('#c9f3ff') } },
             vertexShader: /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
             fragmentShader: /* glsl */ `
                 uniform float uTime; uniform float uOffset; uniform vec3 uColor; varying vec2 vUv;
@@ -163,7 +183,7 @@ export function createGlobe(radius: number, pointCount: number, maskUrl: string,
             transparent: true,
             depthWrite: false,
             blending: THREE.AdditiveBlending,
-            uniforms: { uSize: { value: 0.055 * radius }, uPixelRatio: { value: pixelRatio }, uScale: { value: 400 }, uColor: { value: new THREE.Color('#29e3ff') } },
+            uniforms: { uSize: { value: 0.055 * radius }, uPixelRatio: { value: pixelRatio }, uScale: { value: 400 }, uColor: { value: new THREE.Color('#e6fbff') } },
             vertexShader: /* glsl */ `
                 attribute float aLand; uniform float uSize; uniform float uPixelRatio; uniform float uScale; varying float vA;
                 void main(){

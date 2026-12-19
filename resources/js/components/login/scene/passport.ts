@@ -108,9 +108,9 @@ export function createPassport(): PassportRig {
 
     // stamp lands on the visa page
     const stampMat = new THREE.MeshBasicMaterial({ map: stampTexture(), transparent: true, opacity: 0, depthWrite: false });
-    const stamp = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.46), stampMat);
-    stamp.position.set(0.2, -0.22, BLOCK / 2 + 0.0015);
-    stamp.rotation.z = -0.15;
+    const stamp = new THREE.Mesh(new THREE.PlaneGeometry(0.48, 0.24), stampMat);
+    stamp.position.set(0.06, -0.3, BLOCK / 2 + 0.0015);
+    stamp.rotation.z = 0.18; // tilted up to the right
     root.add(stamp);
 
     // boarding pass tucked behind the pages, sticking out of the top

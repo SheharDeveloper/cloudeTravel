@@ -66,6 +66,13 @@
             <link rel="stylesheet" href="/backend/assets/css/style_4.css">
         @endif
 
+        @if (in_array($component, ['auth/login', 'auth/agency-login'], true))
+            {{-- 3D login: paint its sky/floor before the JS arrives, so the first frame is never a blank white page --}}
+            <style>
+                html, body { margin: 0; min-height: 100%; background: linear-gradient(180deg, #8fc4ec 0%, #c4e1f6 32%, #eaf5fd 64%, #dfe9f3 64%, #bccddd 100%) fixed; }
+            </style>
+        @endif
+
         @viteReactRefresh
        @vite('resources/js/app.tsx')
 
