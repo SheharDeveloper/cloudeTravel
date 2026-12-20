@@ -3,6 +3,7 @@ import { router, usePage } from '@inertiajs/react';
 import axios from 'axios';
 import DatePicker from '@/components/DatePicker';
 import { isExpiringSoon } from '@/lib/utils';
+import UkAddressFields from '@/components/UkAddressFields';
 
 type Education = { name: string; photo: File | null };
 type TaxDeduction = { name: string; value: string; type: string; calc: string };
@@ -390,68 +391,11 @@ export default function StaffCreate() {
 
                                 {/* ── Step 2: Address ───────────────────────────── */}
                                 {step === 2 && (
-                                    <div className="row">
-                                        <div className="col-sm-6 mb-4">
-                                            <label className="form-label">Zip Code</label>
-                                            <select className={`form-select ${errors.zip_code_id ? 'is-invalid' : ''}`} value={data.zip_code_id}
-                                                onChange={(e) => {
-                                                    const zip = addressData?.find((z: any) => z.id === e.target.value);
-                                                    set({
-                                                        zip_code_id: e.target.value,
-                                                        address_id: '',
-                                                        street_id: '',
-                                                        country: zip?.country || '',
-                                                        county: zip?.county || '',
-                                                        city: zip?.city || '',
-                                                    });
-                                                    clearError('zip_code_id');
-                                                }}>
-                                                <option value="">-- Select Zip Code --</option>
-                                                {zipCodes && Object.entries(zipCodes).map(([id, name]: [string, any]) => (
-                                                    <option key={id} value={id}>{String(name)}</option>
-                                                ))}
-                                            </select>
-                                            {errors.zip_code_id && <div className="invalid-feedback d-block">{errors.zip_code_id}</div>}
-                                        </div>
-
-                                        {data.zip_code_id && (
-                                            <div className="col-sm-6 mb-4">
-                                                <label className="form-label">Address</label>
-                                                <select className={`form-select ${errors.address_id ? 'is-invalid' : ''}`} value={data.address_id}
-                                                    onChange={(e) => {
-                                                        set({ address_id: e.target.value, street_id: '', address_name: e.target.options[e.target.selectedIndex].text });
-                                                        clearError('address_id');
-                                                    }}>
-                                                    <option value="">-- Select Address --</option>
-                                                    {zipObj?.addresses?.map((a: any) => <option key={a.id} value={a.id}>{a.name}</option>)}
-                                                </select>
-                                                {errors.address_id && <div className="invalid-feedback d-block">{errors.address_id}</div>}
-                                            </div>
-                                        )}
-
-                                        {data.address_id && (
-                                            <div className="col-sm-6 mb-4">
-                                                <label className="form-label">Street</label>
-                                                <select className={`form-select ${errors.street_id ? 'is-invalid' : ''}`} value={data.street_id}
-                                                    onChange={(e) => { set({ street_id: e.target.value }); clearError('street_id'); }}>
-                                                    <option value="">-- Select Street --</option>
-                                                    {addrObj?.streets?.map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                                                </select>
-                                                {errors.street_id && <div className="invalid-feedback d-block">{errors.street_id}</div>}
-                                            </div>
-                                        )}
-
-                                        <div className="col-sm-6 mb-4">
-                                            <label className="form-label">Country</label>
-                                            <input type="text" className={`form-control ${errors.country ? 'is-invalid' : ''}`} value={data.country} disabled style={{ backgroundColor: '#e9ecef' }} />
-                                            {errors.country && <div className="invalid-feedback d-block">{errors.country}</div>}
-                                        </div>
-
-                                        <div className="col-sm-6 mb-4">
-                                            <label className="form-label">County</label>
-                                            <input type="text" className="form-control" value={data.county} disabled style={{ backgroundColor: '#e9ecef' }} />
-                                        </div>
-                                    </div>
+                                    <UkAddressFields
+                                        value={data}
+                                        errors={errors}
+                                        onChange={(patch, touched) => { set(patch); touched.forEach(clearError); }}
+                                    />
                                 )}
 
                                 {/* ── Step 5: Payment ───────────────────────────── */}

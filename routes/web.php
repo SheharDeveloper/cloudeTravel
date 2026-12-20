@@ -13,6 +13,8 @@ require __DIR__.'/frontend/web.php';
 Route::middleware('auth:web,agency')->prefix('admin')->group(function () {
     // Topbar "Arrange sidebar": the signed-in person's own sidebar
     Route::post('sidebar-preferences', [\App\Http\Controllers\Common\SidebarPreferenceController::class, 'update'])->name('admin.sidebar-preferences');
+    // "Find address" on address forms: UK addresses at a postcode
+    Route::get('address-lookup', \App\Http\Controllers\Common\AddressLookupController::class)->middleware('throttle:60,1')->name('admin.address-lookup');
     require __DIR__.'/backend/staff.php';
     require __DIR__.'/backend/role.php';
     require __DIR__.'/backend/attendance.php';

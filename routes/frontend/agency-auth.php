@@ -47,4 +47,6 @@ Route::middleware(EnsureClientOnOwnDomain::class)->prefix('client')->group(funct
     Route::post('logout', [ClientPortalController::class, 'logout'])->name('client.logout');
     // Topbar "Arrange sidebar": the client's own sidebar
     Route::post('sidebar-preferences', [\App\Http\Controllers\Common\SidebarPreferenceController::class, 'update'])->name('client.sidebar-preferences');
+    // "Find address" on the client's Profile Settings
+    Route::get('address-lookup', \App\Http\Controllers\Common\AddressLookupController::class)->middleware('throttle:30,1')->name('client.address-lookup');
 });

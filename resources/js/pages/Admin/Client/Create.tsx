@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { router } from '@inertiajs/react';
 import axios from 'axios';
 import DatePicker from '@/components/DatePicker';
+import PostcodeLookup from '@/components/PostcodeLookup';
 import { isExpiringSoon } from '@/lib/utils';
 import { MIN_CLIENT_AGE, clientAgeError, latestBirthDate } from '@/lib/age';
 
@@ -352,6 +353,13 @@ export default function ClientCreate() {
                                 {/* ── Step 2: Address ───────────────────────────── */}
                                 {step === 2 && (
                                     <div className="row">
+                                        {/* UK postcode → pick the address → fills the fields below */}
+                                        <div className="col-12">
+                                            <PostcodeLookup initialPostcode={data.zip_code} onSelect={(a) => {
+                                                set({ address: a.address, city: a.town, state: a.county, country: a.country, zip_code: a.postcode });
+                                                ['address', 'city', 'state', 'country', 'zip_code'].forEach(clearError);
+                                            }} />
+                                        </div>
                                         <div className="col-12 mb-4">
                                             <label className="form-label">Address</label>
                                             <textarea className={`form-control ${errors.address ? 'is-invalid' : ''}`} rows={3} value={data.address}

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { router, usePage } from '@inertiajs/react';
 import B2BFields, { appendB2B, b2bInitial, type B2BData } from '@/components/agency/B2BFields';
 import axios from 'axios';
+import UkAddressFields, { fromLegacyIds } from '@/components/UkAddressFields';
 
 type AgencyDocument = {
     document_name: string;
@@ -40,7 +41,7 @@ export default function AgencyB2BEdit() {
     };
     const b2bOptions = { currencies, countries, monthlyBookings, paymentTerms, taxNames };
 
-    const [data, setData] = useState({
+    const [data, setData] = useState(() => fromLegacyIds({
         agency_name: agency?.agency_name || '',
         legal_name: agency?.legal_name || '',
         email: agency?.email || '',
@@ -60,9 +61,9 @@ export default function AgencyB2BEdit() {
         address_id: agency?.address_id || '',
         street_id: agency?.street_id || '',
         city: agency?.city || '',
-        county: agency?.county || '',
+        county: agency?.county || agency?.state || '',
         country: agency?.country || '',
-        address_name: '',
+        address_name: agency?.address || '',
         street_name: '',
         documents: agency?.agency_documents?.length > 0
             ? agency.agency_documents.map((doc: any) => ({
@@ -77,7 +78,7 @@ export default function AgencyB2BEdit() {
                     file: null,
                 },
             ] as AgencyDocument[],
-    });
+    }, addressData));
 
     const addDocument = () => {
         setData({
@@ -500,125 +501,18 @@ export default function AgencyB2BEdit() {
                                 )}
 
                                 {step === 2 && (
-                                    <div className="row">
-                                        <div className="col-12 col-sm-6 mb-4">
-                                            <label className="form-label">Zip Code</label>
-                                            <select
-                                                className="form-select"
-                                                value={data.zip_code_id}
-                                                onChange={(e) => {
-                                                    const zipId = e.target.value;
-                                                    const zipCodeObj = addressData && addressData.find((z: any) => z.id === zipId);
-
-                                                    if (zipId && zipCodeObj) {
-                                                        setData({
-                                                            ...data,
-                                                            zip_code_id: zipId,
-                                                            address_id: '',
-                                                            street_id: '',
-                                                            country: zipCodeObj.country || 'United Kingdom',
-                                                            county: zipCodeObj.county || '',
-                                                            city: zipCodeObj.city || '',
-                                                        });
-                                                    } else {
-                                                        setData({
-                                                            ...data,
-                                                            zip_code_id: '',
-                                                            address_id: '',
-                                                            street_id: '',
-                                                            country: '',
-                                                            county: '',
-                                                        });
-                                                    }
-                                                }}
-                                            >
-                                                <option value="">-- Select Zip Code --</option>
-                                                {zipCodes && Object.entries(zipCodes).map(([id, name]: [string, any]) => (
-                                                    <option key={id} value={id}>{String(name)}</option>
-                                                ))}
-                                            </select>
-                                        </div>
-
-                                        {data.zip_code_id && (
-                                            <div className="col-sm-6 mb-4">
-                                                <label className="form-label">Address</label>
-                                                <select
-                                                    className={`form-select ${errors.address_id ? 'is-invalid' : ''}`}
-                                                    value={data.address_id}
-                                                    onChange={(e) => {
-                                                        setData({ ...data, address_id: e.target.value, street_id: '', address_name: e.target.options[e.target.selectedIndex].text });
-                                                        if (errors.address_id) {
-                                                            const newErrors = { ...errors };
-                                                            delete newErrors.address_id;
-                                                            setErrors(newErrors);
-                                                        }
-                                                    }}
-                                                >
-                                                    <option value="">-- Select Address --</option>
-                                                    {addressData && (() => {
-                                                        const zipCodeObj = addressData.find((z: any) => z.id === data.zip_code_id);
-                                                        return zipCodeObj?.addresses.map((addr: any) => (
-                                                            <option key={addr.id} value={addr.id}>{addr.name}</option>
-                                                        ));
-                                                    })()}
-                                                </select>
-                                                {errors.address_id && <div className="invalid-feedback d-block">{errors.address_id}</div>}
-                                            </div>
-                                        )}
-
-                                        {data.address_id && (
-                                            <div className="col-sm-6 mb-4">
-                                                <label className="form-label">Street</label>
-                                                <select
-                                                    className={`form-select ${errors.street_id ? 'is-invalid' : ''}`}
-                                                    value={data.street_id}
-                                                    onChange={(e) => {
-                                                        setData({ ...data, street_id: e.target.value, street_name: e.target.options[e.target.selectedIndex].text });
-                                                        if (errors.street_id) {
-                                                            const newErrors = { ...errors };
-                                                            delete newErrors.street_id;
-                                                            setErrors(newErrors);
-                                                        }
-                                                    }}
-                                                >
-                                                    <option value="">-- Select Street --</option>
-                                                    {addressData && (() => {
-                                                        const zipCodeObj = addressData.find((z: any) => z.id === data.zip_code_id);
-                                                        const addressObj = zipCodeObj?.addresses.find((a: any) => a.id === data.address_id);
-                                                        return addressObj?.streets.map((street: any) => (
-                                                            <option key={street.id} value={street.id}>{street.name}</option>
-                                                        ));
-                                                    })()}
-                                                </select>
-                                                {errors.street_id && <div className="invalid-feedback d-block">{errors.street_id}</div>}
-                                            </div>
-                                        )}
-
-                                        <div className="col-12 col-sm-6 mb-4">
-                                            <label className="form-label">Country</label>
-                                            <input
-                                                type="text"
-                                                className={`form-control ${errors.country ? 'is-invalid' : ''}`}
-                                                value={data.country}
-                                                disabled
-                                                style={{ backgroundColor: '#e9ecef' }}
-                                            />
-                                            {errors.country && <div className="invalid-feedback d-block">{errors.country}</div>}
-                                        </div>
-
-                                        <div className="col-12 col-sm-6 mb-4">
-                                            <label className="form-label">County</label>
-                                            <input
-                                                type="text"
-                                                className="form-control"
-                                                value={data.county}
-                                                disabled
-                                                style={{ backgroundColor: '#e9ecef' }}
-                                            />
-                                        </div>
-
-                                        <B2BFields step={2} data={b2b} onChange={patchB2b} errors={errors} options={b2bOptions} />
-                                    </div>
+                                    <UkAddressFields
+                                        value={data}
+                                        errors={errors}
+                                        onChange={(patch, touched) => {
+                                            setData({ ...data, ...patch });
+                                            if (touched.some((k) => errors[k])) {
+                                                const next = { ...errors };
+                                                touched.forEach((k) => delete next[k]);
+                                                setErrors(next);
+                                            }
+                                        }}
+                                    />
                                 )}
 
                                 {step === 3 && (

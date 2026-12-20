@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { router } from '@inertiajs/react';
 import ClientLayout from '@/layouts/client/ClientLayout';
 import DatePicker from '@/components/DatePicker';
+import PostcodeLookup from '@/components/PostcodeLookup';
 import { latestBirthDate } from '@/lib/age';
 
 interface Profile {
@@ -168,6 +169,12 @@ export default function ClientSettings({ profile }: { profile: Profile }) {
                     <form className="card h-100" onSubmit={saveProfile}>
                         <div className="card-header"><h6 className="card-title mb-0">Address</h6></div>
                         <div className="card-body row">
+                            <div className="col-12">
+                                <PostcodeLookup endpoint="/client/address-lookup" initialPostcode={data.address.zip_code} onSelect={(a) => setData((d) => ({
+                                    ...d,
+                                    address: { ...d.address, address: a.address, city: a.town, state: a.county, country: a.country, zip_code: a.postcode },
+                                }))} />
+                            </div>
                             {addressInput('Address', 'address', 'col-12')}
                             {addressInput('City', 'city')}
                             {addressInput('State', 'state')}
