@@ -74,6 +74,12 @@ class InvoiceTypeService
         return array_intersect_key(self::TYPES_LABELS, array_flip($services));
     }
 
+    /** Whether this session has a permission (the superadmin has them all), e.g. "finance.view". */
+    public function hasPermission(string $name): bool
+    {
+        return $this->isSuperadmin() || in_array($name, $this->permissions(), true);
+    }
+
     private function isSuperadmin(): bool
     {
         return ! Auth::guard('agency')->check()

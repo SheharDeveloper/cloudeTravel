@@ -305,6 +305,12 @@ class InvoiceService
         return $payments;
     }
 
+    /** The invoice's payments, for the Finance passbook: [paid_on, amount, methods…]. */
+    public function paymentList(ServiceBooking $booking): array
+    {
+        return $this->payments($booking->details ?? []);
+    }
+
     private function paidAmount(array $details): float
     {
         return round(collect($this->payments($details))->sum('amount'), 2);
@@ -322,6 +328,31 @@ class InvoiceService
         $details = $booking->details ?? [];
 
         return max(round((float) $booking->total_amount - $this->paidAmount($details) - $this->discountGiven($details), 2), 0);
+    }
+
+    /**
+     * One invoice's money, worked out as the Invoices list does (Finance &
+     * Accounting adds these up): total, received, discounts given when paying,
+     * still owed, refunded, and the payment status.
+     */
+    public function amounts(ServiceBooking $booking): array
+    {
+        $d = $booking->details ?? [];
+        $total = round((float) $booking->total_amount, 2);
+        $paid = $this->paidAmount($d);
+        $given = $this->discountGiven($d);
+        $refunded = ! empty($d['refund']);
+
+        return [
+            'total' => $total,
+            'paid' => $paid,
+            'discount_given' => $given,
+            // A refunded invoice is settled: nothing more is owed on it
+            'outstanding' => $refunded ? 0.0 : $this->pendingAmount($booking),
+            'refunded' => $refunded ? round((float) ($d['refund']['refund_amount'] ?? 0), 2) : 0.0,
+            'payment_status' => $refunded ? 'refunded'
+                : ($paid + $given <= 0 ? 'unpaid' : ($paid + $given + 0.005 >= $total ? 'paid' : 'partial')),
+        ];
     }
 
     /** "Confirm Via Paper-Print": the client confirmed the printed invoice instead of e-signing it. */

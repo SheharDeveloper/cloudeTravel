@@ -4,6 +4,14 @@ use App\Http\Controllers\Admin\ApplicationDocumentController;
 use App\Http\Controllers\Admin\ServiceBookingController;
 use Illuminate\Support\Facades\Route;
 
+// Finance & Accounting (superadmin): every invoice across CloudTravel and the agencies, totals, agency-wise figures
+Route::get('finance', [\App\Http\Controllers\Admin\FinanceController::class, 'index'])->name('admin.finance.index');
+Route::get('finance/export', [\App\Http\Controllers\Admin\FinanceController::class, 'export'])->name('admin.finance.export');
+Route::get('finance/invoices/{uid}', [\App\Http\Controllers\Admin\FinanceController::class, 'invoice'])->name('admin.finance.invoice');
+Route::get('finance/passbook/export', [\App\Http\Controllers\Admin\FinanceController::class, 'exportPassbook'])->name('admin.finance.passbook.export');
+Route::post('finance/entries', [\App\Http\Controllers\Admin\FinanceController::class, 'storeEntry'])->name('admin.finance.entries.store');
+Route::delete('finance/entries/{uid}', [\App\Http\Controllers\Admin\FinanceController::class, 'destroyEntry'])->name('admin.finance.entries.destroy');
+
 // Invoices: one per booking, from the agency (or superadmin) to its client
 Route::get('invoices', [\App\Http\Controllers\Admin\InvoiceController::class, 'index'])->name('admin.invoices.index');
 Route::get('invoices/refunded', [\App\Http\Controllers\Admin\InvoiceController::class, 'refunded'])->name('admin.invoices.refunded');

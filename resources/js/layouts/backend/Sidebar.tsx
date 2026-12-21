@@ -73,6 +73,10 @@ const getSuperadminMenuItems = (companyName: string): MenuItem[] => [
     // Visa / Pending Applications are the agencies' own lists
     { type: 'link', icon: 'fa-solid fa-inbox', label: 'Visa Applications', href: '/admin/agency-applications', permission: 'visa.view' },
 
+    // CloudTravel's own invoices only (to its clients, and trade invoices to agencies)
+    { type: 'title', label: 'Finance & Accounting' },
+    { type: 'link', icon: 'fa-solid fa-sack-dollar', label: 'Finance Overview', href: '/admin/finance', permission: 'finance.view' },
+
     { type: 'title', label: 'OPERATIONS' },
 
     { type: 'link', icon: 'fa-solid fa-list-check', label: 'Task Board', href: '/admin/tasks', permission: 'task.view' },
@@ -150,6 +154,10 @@ const getAgencyMenuItems = (agencyName: string, serviceItems: MenuItem[]): MenuI
     INVOICES_MENU,
     // The agency's own travel quotes (only the agency's: each agency creates its own)
     { type: 'link', icon: 'fa-solid fa-quote-left', label: 'Travel Quotes', href: '/admin/travel-quote', permission: 'travel-quote.view' },
+
+    // The agency's own invoices only: totals, received, outstanding
+    { type: 'title', label: 'Finance & Accounting' },
+    { type: 'link', icon: 'fa-solid fa-sack-dollar', label: 'Finance Overview', href: '/admin/finance', permission: 'finance.view' },
 
     // The agency's own public website: with "website.manage" (every new agency gets it)
     { type: 'title', label: 'WEBSITE' },
