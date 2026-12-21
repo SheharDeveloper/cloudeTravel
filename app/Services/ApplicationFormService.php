@@ -30,7 +30,7 @@ class ApplicationFormService
         'port_of_entry', 'port_of_exit', 'travel_itinerary', 'mode_of_transport', 'period_of_visa', 'visa_type',
         'where_you_want_to_go', 'accommodation_type', 'hotel_name', 'accommodation_host_name', 'full_address_of_stay',
         'contact_number_of_hotel', 'contact_number_of_host', 'travel_insurance_company', 'travel_insurance_policy_number',
-        'insurance_validity',
+        'insurance_validity', 'purpose_of_visit', 'journey_date', 'indian_mission',
     ];
 
     /**
@@ -54,6 +54,8 @@ class ApplicationFormService
         'spouse_place_of_birth' => 'spouses_place_of_birth', 'spouse_country_of_birth' => 'spouses_country_of_birth',
         'empname' => 'employer_name', 'empaddress' => 'employer_address', 'empphone' => 'employer_phone_number',
         'empdesignation' => 'designation', 'previous_occupation' => 'past_occupaton',
+        // India registration page
+        'email' => 'email_address', 'purpose_of_visit' => 'purpose_of_travel', 'journey_date' => 'intended_arrival_date',
     ];
 
     /** A field's slug and every slug that holds the same answer. */

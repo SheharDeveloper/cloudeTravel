@@ -307,7 +307,7 @@
         <div style="text-align: left; border-bottom:1px solid black; padding-bottom:10px">
             <img src="{{ $brand['logo'] ?: asset('assets/images/logo.png') }}"
                 alt="{{ $brand['name'] }}"
-                style="height: 50px;">
+                style="height: 110px; max-width: 320px; width: auto; object-fit: contain;">
         </div>
 
 
@@ -917,7 +917,8 @@
         </ul>
     </div>
 
-    <div class="signature-section">
+    {{-- The client's signature: kept, but hidden on the invoice (remove display:none to show it again) --}}
+    <div class="signature-section" style="display: none;">
         @if($signature?->isSigned())
             <img src="{{ $signature->signature_data }}" alt="Signature" style="height: 80px; max-width: 260px;"><br>
             <div class="signature-line" style="margin-top: 0;">
@@ -931,7 +932,7 @@
         <section class="footer">
             <div class="row" style="display: flex; justify-content: space-between; margin: 0;">
                 <div class="col-md-6" style="flex: 1; text-align: left;">
-                    <img src="{{ $brand['logo'] ?: asset('assets/images/logo.png') }}" style="height: 40px; width: auto;" alt="">
+                    <img src="{{ $brand['logo'] ?: asset('assets/images/logo.png') }}" style="height: 70px; max-width: 220px; width: auto; object-fit: contain;" alt="">
                 </div>
                 <div class="col-md-6" style="flex: 1; text-align: right;">
                     <img src="https://seeklogo.com/images/I/information-commissioners-office-logo-1743AEAE1C-seeklogo.com.png" style="height: 40px; width: auto;" alt="">
