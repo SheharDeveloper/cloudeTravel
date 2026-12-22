@@ -152,7 +152,7 @@ class ApplicationFormService
                     'checkbox' => $this->cleanCheckboxes($v, $field['options'] ?? []),
                     'select', 'radio' => in_array($v, $field['options'] ?? [], true) ? $v : null,
                     'country' => $this->cleanCountry($v),
-                    'yesno_details' => $this->cleanYesNoDetails($v, $field['follow_up']),
+                    'yesno_details' => $this->cleanYesNoDetails($v, $field['follow_up'], $application),
                     // Ticked: "accepted"; anything else is not an acceptance
                     'declaration' => $v === 'accepted' ? 'accepted' : null,
                     'file' => $this->cleanFile($v, $application),
@@ -301,7 +301,7 @@ class ApplicationFormService
                     $text = (string) ($data['answer'] ?? '');
                     foreach ($data['details'] ?? [] as $name => $detail) {
                         if (is_scalar($detail) && trim((string) $detail) !== '') {
-                            $values["{$field['slug']}.{$name}"] = (string) $detail;
+                            $values["{$field['slug']}.{$name}"] = $this->detailText((string) $detail);
                         }
                     }
                 } else {
@@ -386,12 +386,27 @@ class ApplicationFormService
             // "Yes — Reason: Work trip; Date: 2026-11-01"
             'yesno_details' => (function () use ($value) {
                 $data = json_decode($value, true) ?? ['answer' => $value];
-                $details = collect($data['details'] ?? [])->map(fn ($v, $k) => "{$k}: {$v}")->implode('; ');
+                $details = collect($data['details'] ?? [])->map(fn ($v, $k) => "{$k}: " . $this->detailText($v))->implode('; ');
 
                 return ($data['answer'] ?? '') . ($details !== '' ? " — {$details}" : '');
             })(),
             default => $value,
         };
+    }
+
+    /** A follow-up answer as text: checkboxes "A, B", a file its name, a declaration "Accepted". */
+    private function detailText(mixed $value): string
+    {
+        $value = is_scalar($value) ? (string) $value : '';
+        if ($value === 'accepted') {
+            return 'Accepted';
+        }
+        $data = json_decode($value, true);
+        if (is_array($data)) {
+            return isset($data['path']) ? (string) ($data['name'] ?? basename((string) $data['path'])) : implode(', ', array_filter($data, 'is_scalar'));
+        }
+
+        return $value;
     }
 
     /**
@@ -465,7 +480,7 @@ class ApplicationFormService
      * kept only when the answer opens the section. A plain "Yes" / "No"
      * (saved before the field had a follow-up) is read as the answer.
      */
-    private function cleanYesNoDetails(string $value, array $followUp): ?string
+    private function cleanYesNoDetails(string $value, array $followUp, BookingApplication $application): ?string
     {
         $data = json_decode($value, true);
         if (! is_array($data)) {
@@ -476,7 +491,7 @@ class ApplicationFormService
             return null;
         }
 
-        $section = $answer === $followUp['show_when'] ? $this->cleanFollowUpAnswers($followUp, $data) : ['details' => [], 'more' => []];
+        $section = $answer === $followUp['show_when'] ? $this->cleanFollowUpAnswers($followUp, $data, $application) : ['details' => [], 'more' => []];
 
         return json_encode(
             ['answer' => $answer, 'details' => (object) $section['details']] + ($section['more'] ? ['more' => $section['more']] : []),
@@ -491,18 +506,23 @@ class ApplicationFormService
      *
      * @return array{details: array<string, string>, more: array<string, array>}
      */
-    private function cleanFollowUpAnswers(array $followUp, array $data): array
+    private function cleanFollowUpAnswers(array $followUp, array $data, BookingApplication $application): array
     {
         $details = [];
         $more = [];
         foreach ($followUp['fields'] as $f) {
-            $v = trim((string) ($data['details'][$f['name']] ?? ''));
+            $raw = $data['details'][$f['name']] ?? '';
+            $v = trim(is_scalar($raw) ? (string) $raw : '');
             if ($v === '') {
                 continue;
             }
             $v = match ($f['type']) {
                 'country' => $this->cleanCountry($v),
                 'yesno' => in_array($v, ['Yes', 'No'], true) ? $v : null,
+                'select', 'radio' => in_array($v, $f['options'] ?? [], true) ? $v : null,
+                'checkbox' => $this->cleanCheckboxes($v, $f['options'] ?? []),
+                'declaration' => $v === 'accepted' ? 'accepted' : null,
+                'file' => $this->cleanFile($v, $application),
                 default => mb_substr($v, 0, 5000),
             };
             if ($v === null) {
@@ -511,7 +531,7 @@ class ApplicationFormService
             $details[$f['name']] = $v;
 
             if ($f['type'] === 'yesno' && ! empty($f['follow_up']) && $v === $f['follow_up']['show_when']) {
-                $nested = $this->cleanFollowUpAnswers($f['follow_up'], (array) ($data['more'][$f['name']] ?? []));
+                $nested = $this->cleanFollowUpAnswers($f['follow_up'], (array) ($data['more'][$f['name']] ?? []), $application);
                 $more[$f['name']] = ['details' => (object) $nested['details']] + ($nested['more'] ? ['more' => $nested['more']] : []);
             }
         }
@@ -662,7 +682,8 @@ class ApplicationFormService
             ->map(fn ($section) => [
                 'id' => $section['id'],
                 'name' => $section['section_name'],
-                'step' => $this->stepOf($section['section_name']),
+                // The step chosen for the section (Add Section), else worked out from its name
+                'step' => in_array($section['step'] ?? null, [1, 2], true) ? $section['step'] : $this->stepOf($section['section_name']),
                 'fields' => collect($section['fields'])
                     ->where('enabled', true)
                     ->map(fn ($field) => [

@@ -177,6 +177,55 @@ class VisaController extends Controller
         return response()->json(['field' => $this->fieldPayload($field, enabled: true)]);
     }
 
+    /** Assign Field → "+ Add Section": a new section, switched on for this visa (JSON). */
+    public function storeSection(Request $request, Visa $visa)
+    {
+        abort_unless((bool) $request->user('web')?->hasRole('superadmin'), 403);
+        $data = $request->validate([
+            'section_name' => 'required|string|max:120',
+            'step' => 'nullable|in:1,2',
+        ]);
+
+        $section = $this->fieldConfigService->createSection($visa, trim($data['section_name']), isset($data['step']) ? (int) $data['step'] : null);
+
+        return response()->json(['section' => $this->sectionPayload($section, enabled: true)]);
+    }
+
+    /** Assign Field → rename a section / change its step (JSON). Shared by every visa using it. */
+    public function updateSection(Request $request, Visa $visa, VisaSection $section)
+    {
+        abort_unless((bool) $request->user('web')?->hasRole('superadmin'), 403);
+        $data = $request->validate([
+            'section_name' => 'required|string|max:120',
+            'step' => 'nullable|in:1,2',
+        ]);
+
+        $section = $this->fieldConfigService->updateSection($section, trim($data['section_name']), isset($data['step']) ? (int) $data['step'] : null);
+
+        return response()->json(['section' => $this->sectionPayload($section)]);
+    }
+
+    /** Assign Field → delete a section added by hand, once it has no fields (JSON). */
+    public function destroySection(Request $request, Visa $visa, VisaSection $section)
+    {
+        abort_unless((bool) $request->user('web')?->hasRole('superadmin'), 403);
+        $this->fieldConfigService->deleteSection($section);
+
+        return response()->json(['deleted' => true]);
+    }
+
+    private function sectionPayload(VisaSection $section, bool $enabled = false): array
+    {
+        return [
+            'id' => $section->id,
+            'section_name' => $section->section_name,
+            'is_custom' => (bool) $section->is_custom,
+            'step' => $section->step,
+            'enabled' => $enabled,
+            'fields' => [],
+        ];
+    }
+
     /** Assign Field → edit a field's name, type and options (JSON). Shared by every visa using it. */
     public function updateField(Request $request, Visa $visa, VisaField $field)
     {
@@ -220,6 +269,10 @@ class VisaController extends Controller
                     $level === VisaField::FOLLOW_UP_DEPTH ? ['yesno'] : []
                 ))],
                 "{$prefix}.fields.*.required" => 'nullable|boolean',
+                // Dropdown / radio / checkboxes: their options; declaration: its text
+                "{$prefix}.fields.*.options" => 'nullable|array|max:100',
+                "{$prefix}.fields.*.options.*" => 'nullable|string|max:255',
+                "{$prefix}.fields.*.text" => 'nullable|string|max:5000',
             ];
             $followUpMessages += [
                 "{$prefix}.fields.*.name.required" => 'Every follow-up field needs a name.',

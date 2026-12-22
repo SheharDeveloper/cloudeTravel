@@ -29,9 +29,15 @@ export interface FollowUpField {
     name: string;
     type: string;
     required: boolean;
+    // Dropdown / radio / checkboxes: the choices; declaration: the text accepted
+    options?: string[];
+    text?: string;
     // A Yes / No here can open its own follow-up section
     follow_up?: FollowUp | null;
 }
+
+const DEFAULT_DECLARATION = 'I confirm that the information given is true and correct.';
+const fieldTypeHint = (type: string) => ({ select: 'Dropdown', radio: 'Radio button', checkbox: 'Checkbox' } as Record<string, string>)[type] ?? '';
 
 // How deep follow-ups go (matches VisaField::FOLLOW_UP_DEPTH)
 const FOLLOW_UP_DEPTH = 3;
@@ -48,6 +54,8 @@ const cleanFollowUp = (followUp: FollowUp, level = 1): FollowUp => ({
             name: f.name.trim(),
             type,
             required: f.required,
+            ...(CHOICE_TYPES.includes(type) ? { options: [...new Set((f.options ?? []).map((o) => o.trim()).filter(Boolean))] } : {}),
+            ...(type === 'declaration' ? { text: (f.text ?? '').trim() || DEFAULT_DECLARATION } : {}),
             ...(type === 'yesno' && f.follow_up ? { follow_up: cleanFollowUp(f.follow_up, level + 1) } : {}),
         };
     }),
@@ -56,6 +64,12 @@ const cleanFollowUp = (followUp: FollowUp, level = 1): FollowUp => ({
 /** Every follow-up field, at every level, has a name */
 const followUpNamed = (followUp: FollowUp): boolean =>
     followUp.fields.every((f) => f.name.trim() !== '' && (f.type !== 'yesno' || !f.follow_up || followUpNamed(f.follow_up)));
+
+/** Every follow-up dropdown / radio / checkboxes, at every level, has at least one option */
+const followUpHasOptions = (followUp: FollowUp): boolean =>
+    followUp.fields.every((f) =>
+        (!CHOICE_TYPES.includes(f.type) || (f.options ?? []).some((o) => o.trim() !== ''))
+        && (f.type !== 'yesno' || !f.follow_up || followUpHasOptions(f.follow_up)));
 
 export interface FollowUp {
     show_when: 'Yes' | 'No';
@@ -68,9 +82,17 @@ type FieldDraft = { mode: 'add'; sectionId: number } | { mode: 'edit'; field: Co
 export interface ConfigSection {
     id: number;
     section_name: string;
+    // Added by hand (Add Section): can be renamed / deleted
+    is_custom?: boolean;
+    // The application form step: 1 Personal Info, 2 Travel Details (null = worked out from the name)
+    step?: number | null;
     enabled: boolean;
     fields: ConfigField[];
 }
+
+/** The Add / Edit section popup. */
+type SectionDraft = { id: number | null; name: string; step: '' | '1' | '2' };
+const STEP_LABELS: Record<string, string> = { '1': 'Personal Info', '2': 'Travel Details' };
 
 interface Props {
     visaUid: string;
@@ -234,6 +256,81 @@ export default function VisaFieldConfig({ visaUid, visaName, countryLabel, initi
 
     const sectionName = (id: number) => sections.find((s) => s.id === id)?.section_name ?? '';
 
+    // ---- add / rename / delete a section (saved straight away) ----
+    const [sectionDraft, setSectionDraft] = useState<SectionDraft | null>(null);
+    const [sectionError, setSectionError] = useState<string | null>(null);
+    const [savingSection, setSavingSection] = useState(false);
+
+    const openSection = (section?: ConfigSection) => {
+        setSectionError(null);
+        setSectionDraft(section
+            ? { id: section.id, name: section.section_name, step: section.step ? (String(section.step) as '1' | '2') : '' }
+            : { id: null, name: '', step: '' });
+    };
+
+    const saveSection = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!sectionDraft) return;
+        if (!sectionDraft.name.trim()) {
+            setSectionError('Enter the section name.');
+            return;
+        }
+        setSavingSection(true);
+        setSectionError(null);
+        const body = { section_name: sectionDraft.name.trim(), step: sectionDraft.step || null };
+        try {
+            if (sectionDraft.id === null) {
+                const { data } = await axios.post(`/admin/visa-services/${visaUid}/sections`, body);
+                const created = data.section as ConfigSection;
+                // Switched on for this visa (already saved), at the end; open so a field can be added
+                setSections((prev) => [...prev.filter((s) => s.enabled), created, ...prev.filter((s) => !s.enabled)]);
+                setExpanded((prev) => new Set(prev).add(created.id));
+                setMessage({ type: 'success', text: `Section “${created.section_name}” added to this visa. Now add its fields.` });
+                setDraft({ mode: 'add', sectionId: created.id });
+            } else {
+                const { data } = await axios.put(`/admin/visa-services/${visaUid}/sections/${sectionDraft.id}`, body);
+                const saved = data.section as ConfigSection;
+                setSections((prev) => prev.map((s) => (s.id === saved.id ? { ...s, section_name: saved.section_name, step: saved.step } : s)));
+                setMessage({ type: 'success', text: `Section “${saved.section_name}” updated.` });
+            }
+            setSectionDraft(null);
+        } catch (err) {
+            const res = axios.isAxiosError(err) ? err.response?.data : undefined;
+            setSectionError((res?.errors && (Object.values(res.errors)[0] as string[])[0]) || res?.message || 'Could not save the section.');
+        } finally {
+            setSavingSection(false);
+        }
+    };
+
+    // Delete asks first in the app's own confirm popup (ConfirmDialog), like deleting a field
+    const [deletingSection, setDeletingSection] = useState<ConfigSection | null>(null);
+    const [busySectionDelete, setBusySectionDelete] = useState(false);
+
+    const askDeleteSection = (section: ConfigSection) => {
+        if (section.fields.length > 0) {
+            setMessage({ type: 'danger', text: `Delete or move the fields in “${section.section_name}” first.` });
+            return;
+        }
+        setDeletingSection(section);
+    };
+
+    const deleteSection = async () => {
+        const section = deletingSection;
+        if (!section) return;
+        setBusySectionDelete(true);
+        try {
+            await axios.delete(`/admin/visa-services/${visaUid}/sections/${section.id}`);
+            setSections((prev) => prev.filter((s) => s.id !== section.id));
+            setMessage({ type: 'success', text: `Section “${section.section_name}” deleted.` });
+        } catch (err) {
+            const res = axios.isAxiosError(err) ? err.response?.data : undefined;
+            setMessage({ type: 'danger', text: (res?.errors && (Object.values(res.errors)[0] as string[])[0]) || res?.message || 'Could not delete the section.' });
+        } finally {
+            setBusySectionDelete(false);
+            setDeletingSection(null);
+        }
+    };
+
     // ---- drag and drop (handle-initiated, native HTML5) ----
     const startDrag = (item: DragItem) => (e: React.DragEvent) => {
         dragging.current = item;
@@ -292,8 +389,8 @@ export default function VisaFieldConfig({ visaUid, visaName, countryLabel, initi
                 }
                 return { section, fields };
             })
-            // Hide sections with nothing to show, except a chosen section (so its "Add Field" stays reachable)
-            .filter(({ fields }) => fields.length > 0 || (!searching && (sectionFilter !== 'all' || !assignedOnly)));
+            // Hide sections with nothing to show, except a chosen section or a new empty one (so its "Add Field" stays reachable)
+            .filter(({ section, fields }) => fields.length > 0 || (!searching && (sectionFilter !== 'all' || !assignedOnly || section.fields.length === 0 || !!section.is_custom)));
     }, [sections, term, searching, showMode, sectionFilter]);
 
     const enabledSections = sections.filter((section) => section.enabled).length;
@@ -346,6 +443,9 @@ export default function VisaFieldConfig({ visaUid, visaName, countryLabel, initi
                 </div>
                 <div className="d-flex align-items-center gap-2">
                     <small className="text-muted">{enabledSections} sections · {enabledFields} fields</small>
+                    <button type="button" className="btn btn-outline-primary btn-sm" onClick={() => openSection()}>
+                        <i className="fa fa-plus me-1"></i>Add Section
+                    </button>
                     <button type="button" className="btn btn-primary btn-sm" onClick={save} disabled={saving || !dirty}>
                         <i className={`fa ${saving ? 'fa-spinner fa-spin' : 'fa-save'} me-2`}></i>
                         {saving ? 'Saving…' : 'Save'}
@@ -463,7 +563,21 @@ export default function VisaFieldConfig({ visaUid, visaName, countryLabel, initi
                                         <small className="text-muted fw-normal ms-2">
                                             {selected}/{section.fields.length} fields
                                         </small>
+                                        {section.step && (
+                                            <span className="badge bg-light text-dark border fw-normal ms-2">Step {section.step}: {STEP_LABELS[String(section.step)]}</span>
+                                        )}
+                                        {section.is_custom && <span className="badge bg-info-subtle text-info-emphasis fw-normal ms-2">Custom</span>}
                                     </button>
+                                    {section.is_custom && (
+                                        <>
+                                            <button type="button" className="btn btn-link btn-sm p-0 text-secondary" title="Rename section" onClick={() => openSection(section)}>
+                                                <i className="fa fa-pen"></i>
+                                            </button>
+                                            <button type="button" className="btn btn-link btn-sm p-0 text-danger" title="Delete section" onClick={() => askDeleteSection(section)}>
+                                                <i className="fa fa-trash"></i>
+                                            </button>
+                                        </>
+                                    )}
                                     <button
                                         type="button"
                                         className="btn btn-link btn-sm p-0"
@@ -612,6 +726,19 @@ export default function VisaFieldConfig({ visaUid, visaName, countryLabel, initi
                 onCancel={() => setDeleting(null)}
             />
 
+            <ConfirmDialog
+                isOpen={!!deletingSection}
+                title="Delete section?"
+                message={deletingSection
+                    ? `The section “${deletingSection.section_name}” will be removed from every visa. This can't be undone.`
+                    : ''}
+                confirmText="Delete"
+                loadingText="Deleting..."
+                isLoading={busySectionDelete}
+                onConfirm={deleteSection}
+                onCancel={() => setDeletingSection(null)}
+            />
+
             {draft && (
                 <FieldEditor
                     visaUid={visaUid}
@@ -622,6 +749,55 @@ export default function VisaFieldConfig({ visaUid, visaName, countryLabel, initi
                     onClose={() => setDraft(null)}
                     onSaved={onFieldSaved}
                 />
+            )}
+
+            {sectionDraft && (
+                <>
+                    <div className="modal fade show d-block" tabIndex={-1} role="dialog" onClick={() => !savingSection && setSectionDraft(null)}>
+                        <div className="modal-dialog modal-dialog-centered" role="document" onClick={(e) => e.stopPropagation()}>
+                            <form className="modal-content" onSubmit={saveSection}>
+                                <div className="modal-header">
+                                    <h5 className="modal-title">{sectionDraft.id === null ? `Add Section to ${visaName}` : 'Edit Section'}</h5>
+                                    <button type="button" className="btn-close" aria-label="Close" onClick={() => setSectionDraft(null)}></button>
+                                </div>
+                                <div className="modal-body">
+                                    <div className="mb-3">
+                                        <label className="form-label">Section name <span className="text-danger">*</span></label>
+                                        <input
+                                            className={`form-control ${sectionError ? 'is-invalid' : ''}`}
+                                            maxLength={120}
+                                            autoFocus
+                                            placeholder="e.g. Previous Visits, Employer Details"
+                                            value={sectionDraft.name}
+                                            onChange={(e) => setSectionDraft({ ...sectionDraft, name: e.target.value })}
+                                        />
+                                        {sectionError && <div className="invalid-feedback">{sectionError}</div>}
+                                    </div>
+                                    <div>
+                                        <label className="form-label">Show in the application form on</label>
+                                        <select className="form-select" value={sectionDraft.step} onChange={(e) => setSectionDraft({ ...sectionDraft, step: e.target.value as SectionDraft['step'] })}>
+                                            <option value="">Automatic (from the section name)</option>
+                                            <option value="1">Step 1: Personal Info</option>
+                                            <option value="2">Step 2: Travel Details</option>
+                                        </select>
+                                    </div>
+                                    {sectionDraft.id === null && (
+                                        <div className="form-text mt-2">
+                                            The section is switched on for this visa straight away. Add its fields next; they show in this visa's application form once saved.
+                                        </div>
+                                    )}
+                                </div>
+                                <div className="modal-footer">
+                                    <button type="button" className="btn btn-outline-secondary" onClick={() => setSectionDraft(null)} disabled={savingSection}>Cancel</button>
+                                    <button type="submit" className="btn btn-primary" disabled={savingSection}>
+                                        {savingSection ? 'Saving…' : sectionDraft.id === null ? 'Add Section' : 'Save Section'}
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                    <div className="modal-backdrop fade show"></div>
+                </>
             )}
         </div>
     );
@@ -654,6 +830,10 @@ function FieldEditor({ visaUid, draft, sectionName, fieldTypes, followUpTypes, o
     const save = async () => {
         if (type === 'yesno' && askMore && !followUpNamed(followUp)) {
             setErrors({ follow_up: 'Every follow-up field needs a name.' });
+            return;
+        }
+        if (type === 'yesno' && askMore && !followUpHasOptions(followUp)) {
+            setErrors({ follow_up: 'Add the options (one per line) for each follow-up Dropdown, Radio Buttons or Checkboxes.' });
             return;
         }
         setSaving(true);
@@ -830,7 +1010,7 @@ function FollowUpEditor({ value, onChange, followUpTypes, level, showErrors }: {
                             />
                             <select
                                 className="form-select form-select-sm"
-                                style={{ width: 160, flexShrink: 0 }}
+                                style={{ width: 200, flexShrink: 0 }}
                                 value={types.some(([type]) => type === f.type) ? f.type : 'text'}
                                 onChange={(e) => patch(index, { type: e.target.value })}
                             >
@@ -855,6 +1035,34 @@ function FollowUpEditor({ value, onChange, followUpTypes, level, showErrors }: {
                                 <i className="fa fa-trash"></i>
                             </button>
                         </div>
+
+                        {/* Dropdown / radio / checkboxes: the choices, one per line */}
+                        {CHOICE_TYPES.includes(f.type) && (
+                            <div className="mt-2 ms-3">
+                                <textarea
+                                    className={`form-control form-control-sm ${showErrors && !(f.options ?? []).some((o) => o.trim()) ? 'is-invalid' : ''}`}
+                                    rows={3}
+                                    placeholder={'Options, one per line, e.g.\nBusiness\nTourism\nFamily visit'}
+                                    value={(f.options ?? []).join('\n')}
+                                    onChange={(e) => patch(index, { options: e.target.value.split('\n') })}
+                                />
+                                <div className="form-text mt-1">{fieldTypeHint(f.type)} options, one per line.</div>
+                            </div>
+                        )}
+
+                        {/* Declaration: the text the applicant accepts with a tick */}
+                        {f.type === 'declaration' && (
+                            <div className="mt-2 ms-3">
+                                <textarea
+                                    className="form-control form-control-sm"
+                                    rows={2}
+                                    placeholder={DEFAULT_DECLARATION}
+                                    value={f.text ?? ''}
+                                    onChange={(e) => patch(index, { text: e.target.value })}
+                                />
+                                <div className="form-text mt-1">The applicant ticks "I accept" under this text.</div>
+                            </div>
+                        )}
 
                         {/* A Yes / No here: ask for more details on its answer too */}
                         {f.type === 'yesno' && level < FOLLOW_UP_DEPTH && (

@@ -26,6 +26,9 @@ Route::put('visa-services/{visa}/fields', [VisaController::class, 'updateFields'
 Route::post('visa-services/{visa}/fields/new', [VisaController::class, 'storeField'])->name('admin.visa-services.fields.store');
 Route::put('visa-services/{visa}/fields/{field}/definition', [VisaController::class, 'updateField'])->name('admin.visa-services.fields.definition');
 Route::delete('visa-services/{visa}/fields/{field}', [VisaController::class, 'destroyField'])->name('admin.visa-services.fields.destroy');
+Route::post('visa-services/{visa}/sections', [VisaController::class, 'storeSection'])->name('admin.visa-services.sections.store');
+Route::put('visa-services/{visa}/sections/{section}', [VisaController::class, 'updateSection'])->name('admin.visa-services.sections.update');
+Route::delete('visa-services/{visa}/sections/{section}', [VisaController::class, 'destroySection'])->name('admin.visa-services.sections.destroy');
 Route::put('visa-services/{visa}', [VisaController::class, 'update'])->name('admin.visa-services.update');
 Route::patch('visa-services/{visa}/status', [VisaController::class, 'toggleStatus'])->name('admin.visa-services.status');
 Route::delete('visa-services/{visa}', [VisaController::class, 'destroy'])->name('admin.visa-services.destroy');
