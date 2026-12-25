@@ -323,7 +323,8 @@
                 <tr>
                     <td style="border: none; font-weight: bold; width:60px; white-space:nowrap;line-height:19px">Invoice Date</td>
                     <td style="border: none; font-weight: bold;  white-space:nowrap; padding:0px 6px;line-height:19px"><span style="font-weight:bold">:</span></td>
-                    <td style="border: none; width:60px; white-space:nowrap;line-height:19px">{{ $booking->created_at->format('d F Y') }}</td>
+                    {{-- Create Invoice: the date chosen on the form; otherwise the day it was made --}}
+                    <td style="border: none; width:60px; white-space:nowrap;line-height:19px">{{ ($booking->service === 'manual' && $booking->service_date ? \Illuminate\Support\Carbon::parse($booking->service_date) : $booking->created_at)->format('d F Y') }}</td>
                 </tr>
                 <tr>
                     <td style="border: none; font-weight: bold; width:60px; white-space:nowrap;line-height:19px">Invoice No</td>
@@ -607,7 +608,11 @@
     @php
         $isFlightBlock = fn ($item) => ($item['service'] ?? '') === 'flight' && !empty($item['flight']);
         $flightItems = collect($manualItems)->filter($isFlightBlock)->values();
-        $otherItems = collect($manualItems)->reject($isFlightBlock)->values();
+        // Visa lines: shown like the visa's own invoice (see DocumentSignService::visaBlocks)
+        $visaBlocks = $visaBlocks ?? [];
+        $isVisaBlock = fn ($item, $i) => ($item['service'] ?? '') === 'visa' && isset($visaBlocks[$i]);
+        $otherItems = collect($manualItems)->reject(fn ($item, $i) => $isFlightBlock($item) || $isVisaBlock($item, $i))->values();
+        $otherTax = $otherItems->sum('tax') > 0;
         $segFilled = fn ($seg) => trim(($seg['airline'] ?? '').($seg['flight_no'] ?? '').($seg['from'] ?? '').($seg['to'] ?? '')) !== '';
         $flWhen = fn ($v) => $v ? \Illuminate\Support\Carbon::parse($v)->format('d/m/Y h:i A') : '';
         $flDate = fn ($v) => $v ? \Illuminate\Support\Carbon::parse($v)->format('d/m/Y') : '';
@@ -726,6 +731,47 @@
             @endif
             <strong>Total: <span class="text-light-blue">{{ $currency }}{{ number_format((float) ($item['amount'] ?? 0), 2) }}</span></strong>
         </p>
+    @endforeach
+
+    {{-- Visa lines: one row per applicant, same as the visa invoice --}}
+    @foreach($visaBlocks as $vb)
+        <div class="section-header">VISA SERVICES</div>
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>APPLICANT NAME</th>
+                    <th>COUNTRY</th>
+                    <th>VISA TYPE</th>
+                    <th>VISA FEES</th>
+                    <th>SERVICE CHARGE</th>
+                    @if($vb['show_vat'])
+                        <th>VAT CHARGE</th>
+                    @endif
+                    <th>AMOUNT</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach($vb['rows'] as $row)
+                    <tr>
+                        <td>{{ strtoupper($row['name']) }}</td>
+                        <td>{{ strtoupper($vb['origin'] ?? 'N/A') }} <br>
+                            To <br>
+                            {{ strtoupper($vb['destination'] ?? 'N/A') }}
+                        </td>
+                        <td>
+                            {{ strtoupper($vb['visa_name'] ?? 'N/A') }}<br>
+                            {{ strtoupper($vb['visa_type'] ?? 'N/A') }}
+                        </td>
+                        <td>{{ $currency }}{{ number_format($vb['fee'], 2) }}</td>
+                        <td>{{ $currency }}{{ number_format($vb['service'], 2) }}</td>
+                        @if($vb['show_vat'])
+                            <td>{{ $currency }}{{ number_format($vb['tax'], 2) }}</td>
+                        @endif
+                        <td>{{ $currency }}{{ number_format($row['amount'], 2) }}</td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
     @endforeach
 
     @if($otherItems->isNotEmpty())

@@ -46,6 +46,14 @@ Route::middleware('web')->group(function () {
     Route::get('public-documents', [\App\Http\Controllers\Api\PublicDocumentController::class, 'index'])->name('public-documents.index');
 });
 
+// Flight search: Country → State → Airport (public, read-only)
+Route::middleware('throttle:120,1')->prefix('locations')->group(function () {
+    Route::get('countries', [\App\Http\Controllers\Api\LocationController::class, 'countries'])->name('locations.countries');
+    Route::get('countries/{country}/states', [\App\Http\Controllers\Api\LocationController::class, 'states'])->where('country', '[A-Za-z]{2}')->name('locations.states');
+    Route::get('airports', [\App\Http\Controllers\Api\LocationController::class, 'airports'])->name('locations.airports');
+    Route::get('airports/search', [\App\Http\Controllers\Api\LocationController::class, 'search'])->name('locations.airports.search');
+});
+
 // Public document display/download endpoint
 Route::get('documents/{filename}', [\App\Http\Controllers\DocumentDisplayController::class, 'show'])->name('documents.show');
 

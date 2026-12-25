@@ -508,6 +508,12 @@ class ServiceBookingController extends Controller
         // After: keep the payments / confirmation / history, and record it as an Edit or an Amendment
         $this->invoiceService->recordChange($booking->fresh('applications'), $before, $kept, $mode);
 
+        // Opened from the Edit of a Create Invoice invoice ("Edit Visa"): back to that form
+        if (app(\App\Services\ManualInvoiceService::class)->returnFromVisaEdit($booking)) {
+            return redirect()->route('admin.invoices.create', ['resume' => 1])
+                ->with('success', "Visa {$booking->fresh()->invoice_number} updated. Click Save Changes to update the invoice.");
+        }
+
         return redirect()->route('admin.service-bookings.show', $booking->uid)
             ->with('success', $mode === 'amend' ? "Invoice {$booking->fresh()->invoice_number} amended." : "Booking {$booking->fresh()->invoice_number} updated.");
     }

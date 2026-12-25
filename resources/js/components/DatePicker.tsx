@@ -1,4 +1,5 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useLayoutEffect } from 'react';
+import { createPortal } from 'react-dom';
 
 interface DatePickerProps {
   value: string; // ISO format: YYYY-MM-DD
@@ -38,6 +39,34 @@ export default function DatePicker({ value, onChange, minDate, maxDate, label, a
   const [currentMonth, setCurrentMonth] = useState<Date>(() => startView(value, maxDate));
   const [selectedDate, setSelectedDate] = useState<string>(value);
   const containerRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const popupRef = useRef<HTMLDivElement>(null);
+  // The calendar floats over the page (fixed, in <body>), so a scrolling table
+  // or card can't cut it off; it opens below the field, or above when there's no room
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+
+  const place = () => {
+    const field = inputRef.current?.getBoundingClientRect();
+    if (!field) return;
+    const width = popupRef.current?.offsetWidth ?? 312;
+    const height = popupRef.current?.offsetHeight ?? 360;
+    const left = Math.max(8, Math.min(field.left, window.innerWidth - width - 8));
+    const below = field.bottom + 8;
+    const top = below + height > window.innerHeight - 8 && field.top - 8 - height >= 8 ? field.top - 8 - height : below;
+    setPos({ top, left });
+  };
+
+  useLayoutEffect(() => {
+    if (!isOpen) return;
+    place();
+    window.addEventListener('scroll', place, true);
+    window.addEventListener('resize', place);
+    return () => {
+      window.removeEventListener('scroll', place, true);
+      window.removeEventListener('resize', place);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, view]);
 
   // Sync selectedDate when value prop changes (for editing)
   useEffect(() => {
@@ -49,7 +78,8 @@ export default function DatePicker({ value, onChange, minDate, maxDate, label, a
   // Close calendar when clicking outside
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+      const target = event.target as Node;
+      if (containerRef.current && !containerRef.current.contains(target) && !popupRef.current?.contains(target)) {
         setIsOpen(false);
       }
     };
@@ -158,6 +188,7 @@ export default function DatePicker({ value, onChange, minDate, maxDate, label, a
           />
         )}
         <input
+          ref={inputRef}
           type="text"
           className="form-control date-picker-input"
           value={selected ? selected.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : ''}
@@ -183,8 +214,9 @@ export default function DatePicker({ value, onChange, minDate, maxDate, label, a
       </div>
 
       {/* Calendar Popup */}
-      {isOpen && (
-        <div className="dp-popup" role="dialog" aria-label="Choose a date">
+      {isOpen && createPortal(
+        <div ref={popupRef} className="dp-popup" role="dialog" aria-label="Choose a date"
+          style={{ position: 'fixed', top: pos?.top ?? -9999, left: pos?.left ?? -9999, marginTop: 0, visibility: pos ? 'visible' : 'hidden' }}>
           {/* Header: ‹  December ▾  1985 ▾  › */}
           <div className="dp-head">
             <button
@@ -314,7 +346,8 @@ export default function DatePicker({ value, onChange, minDate, maxDate, label, a
               </div>
             )}
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

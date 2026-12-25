@@ -2,7 +2,18 @@ import React, { useState, useRef, useEffect } from 'react';
 import { router } from '@inertiajs/react';
 import CalendarDateRangePicker from '@/components/CalendarDateRangePicker';
 import BookingModal from '@/components/BookingModal';
-import { countryService } from '@/services/countryService';
+import AirportLocationPicker, { airportLabel, emptyLocation, type LocCountry, type LocationValue } from '@/components/flight/AirportLocationPicker';
+
+/** fromCountry, fromCountryCode, fromState, fromStateCode, fromAirport, fromAirportCode, fromAirportCity (same with "to") */
+const locationDetails = (side: 'from' | 'to', loc: LocationValue) => ({
+    [`${side}Country`]: loc.country?.countryName ?? loc.airport?.country_name ?? '',
+    [`${side}CountryCode`]: loc.country?.countryCode ?? loc.airport?.country_code ?? '',
+    [`${side}State`]: loc.state?.name ?? loc.airport?.region_name ?? '',
+    [`${side}StateCode`]: loc.state?.code ?? loc.airport?.region_code ?? '',
+    [`${side}Airport`]: loc.airport?.name ?? '',
+    [`${side}AirportCode`]: loc.airport?.iata ?? '',
+    [`${side}AirportCity`]: loc.airport?.city ?? '',
+});
 
 interface FlightSearchFormProps {
     showDateRangePicker: boolean;
@@ -22,45 +33,32 @@ export default function FlightSearchForm({
     const [children, setChildren] = useState(0);
     const [infants, setInfants] = useState(0);
     const [selectedClass, setSelectedClass] = useState('Economy');
-    const [fromCity, setFromCity] = useState('');
-    const [toCity, setToCity] = useState('');
-    const [fromSearch, setFromSearch] = useState('');
-    const [toSearch, setToSearch] = useState('');
-    const [fromCityManual, setFromCityManual] = useState('');
-    const [toCityManual, setToCityManual] = useState('');
-    const [showFromDropdown, setShowFromDropdown] = useState(false);
-    const [showToDropdown, setShowToDropdown] = useState(false);
+    // From / To: Country → State → Airport (the airport's IATA code is what's searched)
+    const [fromLoc, setFromLoc] = useState<LocationValue>(emptyLocation);
+    const [toLoc, setToLoc] = useState<LocationValue>(emptyLocation);
+    const fromCity = fromLoc.airport?.iata ?? '';
+    const toCity = toLoc.airport?.iata ?? '';
     const [departureDate, setDepartureDate] = useState('');
     const [returnDate, setReturnDate] = useState('');
     const [showBookingModal, setShowBookingModal] = useState(false);
     const [isFlexibleDates, setIsFlexibleDates] = useState(false);
-    const [countries, setCountries] = useState<any[]>([]);
+    const [countries, setCountries] = useState<LocCountry[]>([]);
     const [loadingCountries, setLoadingCountries] = useState(true);
 
-    const fromRef = useRef<HTMLDivElement>(null);
-    const toRef = useRef<HTMLDivElement>(null);
     const calendarRef = useRef<HTMLDivElement>(null);
     const travellerRef = useRef<HTMLDivElement>(null);
 
-    // Fetch countries on component mount
+    // Countries (with flags) from our database, same list as the visa search
     useEffect(() => {
-        const fetchCountries = async () => {
-            setLoadingCountries(true);
-            const data = await countryService.getAllCountries();
-            setCountries(data);
-            setLoadingCountries(false);
-        };
-        fetchCountries();
+        fetch('/api/locations/countries', { headers: { Accept: 'application/json' } })
+            .then((r) => (r.ok ? r.json() : []))
+            .then(setCountries)
+            .catch(() => setCountries([]))
+            .finally(() => setLoadingCountries(false));
     }, []);
 
     useEffect(() => {
         const handleClickOutside = (event: MouseEvent) => {
-            if (fromRef.current && !fromRef.current.contains(event.target as Node)) {
-                setShowFromDropdown(false);
-            }
-            if (toRef.current && !toRef.current.contains(event.target as Node)) {
-                setShowToDropdown(false);
-            }
             if (calendarRef.current && !calendarRef.current.contains(event.target as Node)) {
                 setShowDateRangePicker(false);
             }
@@ -73,17 +71,13 @@ export default function FlightSearchForm({
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, []);
 
-    const filterCities = (search: string) => {
-        if (!search || !countries.length) return countries;
-        return countries.filter(country =>
-            country.code.toLowerCase().includes(search.toLowerCase()) ||
-            country.name.toLowerCase().includes(search.toLowerCase())
-        );
-    };
-
     const handleFlightSearch = () => {
         if (!fromCity || !toCity || !departureDate) {
-            alert('Please fill in all required fields');
+            alert('Please choose the From and To airports and the departure date');
+            return;
+        }
+        if (fromCity === toCity) {
+            alert('From and To are the same airport');
             return;
         }
 
@@ -105,12 +99,8 @@ export default function FlightSearchForm({
     };
 
     const handleBookingSuccess = () => {
-        setFromCity('');
-        setToCity('');
-        setFromSearch('');
-        setToSearch('');
-        setFromCityManual('');
-        setToCityManual('');
+        setFromLoc(emptyLocation);
+        setToLoc(emptyLocation);
         setDepartureDate('');
         setReturnDate('');
         setTripType('oneway');
@@ -184,125 +174,18 @@ export default function FlightSearchForm({
                 </button>
             </div>
 
-            {/* Row 1: From, Swap, To */}
+            {/* Row 1: From, Swap, To — each Country → State → Airport */}
             <div className="flight-search-row1" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '50px', marginBottom: '20px', alignItems: 'flex-start', position: 'relative' }}>
-                {/* FROM CITY - Searchable Dropdown */}
-                <div ref={fromRef} style={{ position: 'relative', width: '100%', margin: 0, padding: 0 }}>
-                    <label style={{ display: 'block', fontSize: '10px', color: '#000000', marginBottom: '4px', fontWeight: 700, margin: 0, padding: 0, textTransform: 'uppercase', letterSpacing: '0.5px' }}>From</label>
-                    <div style={{ position: 'absolute', left: '12px', top: 'calc(50% + 7px)', transform: 'translateY(-50%)', fontSize: '13px', color: '#999', pointerEvents: 'none', zIndex: 5 }}>
-                        <i className="fa fa-plane"></i>
-                    </div>
-                    <input
-                        type="text"
-                        placeholder="Flying from"
-                        value={fromCity ? `${countries.find((c: any) => c.code === fromCity)?.code} - ${countries.find((c: any) => c.code === fromCity)?.name}` : fromSearch}
-                        onChange={(e) => {
-                            setFromSearch(e.target.value);
-                            setFromCity('');
-                            setShowFromDropdown(true);
-                        }}
-                        onFocus={(e) => {
-                            setShowFromDropdown(true);
-                            e.currentTarget.style.borderColor = '#0499ff';
-                            e.currentTarget.style.boxShadow = '0 0 0 3px rgba(255, 107, 53, 0.1)';
-                        }}
-                        onBlur={(e) => {
-                            e.currentTarget.style.borderColor = '#ddd';
-                            e.currentTarget.style.boxShadow = 'none';
-                        }}
-                        style={{ width: '100%', padding: '8px 12px 8px 40px', border: '1px solid #ddd', borderRadius: '6px', fontSize: '13px', height: '40px', boxSizing: 'border-box', transition: 'all 0.3s', fontWeight: 500 }}
-                    />
-                    {/* FROM DROPDOWN */}
-                    {showFromDropdown && (
-                        <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, marginTop: '6px', background: '#fff', borderRadius: '6px', boxShadow: '0 4px 16px rgba(0,0,0,.12)', zIndex: 100, maxHeight: '200px', overflowY: 'auto' }}>
-                            {filterCities(fromSearch).length > 0 ? (
-                                filterCities(fromSearch).map(city => (
-                                    <div
-                                        key={city.code}
-                                        onClick={() => {
-                                            setFromCity(city.code);
-                                            setFromSearch('');
-                                            setShowFromDropdown(false);
-                                        }}
-                                        style={{ padding: '12px 12px', borderBottom: '1px solid #f0f0f0', cursor: 'pointer', fontSize: '13px', color: '#333', transition: 'background 0.2s' }}
-                                        onMouseEnter={(e) => e.currentTarget.style.background = '#f9f9f9'}
-                                        onMouseLeave={(e) => e.currentTarget.style.background = '#fff'}
-                                    >
-                                        <strong>{city.code}</strong> - {city.name}
-                                    </div>
-                                ))
-                            ) : (
-                                <div style={{ padding: '12px', color: '#999', fontSize: '13px', textAlign: 'center' }}>No cities found</div>
-                            )}
-                        </div>
-                    )}
-                </div>
+                <AirportLocationPicker title="From" countries={countries} loadingCountries={loadingCountries} value={fromLoc} onChange={setFromLoc} />
+                <AirportLocationPicker title="To" countries={countries} loadingCountries={loadingCountries} value={toLoc} onChange={setToLoc} />
 
-                {/* TO CITY - Searchable Dropdown */}
-                <div ref={toRef} style={{ position: 'relative', width: '100%', margin: 0, padding: 0 }}>
-                    <label style={{ display: 'block', fontSize: '10px', color: '#000000', marginBottom: '4px', fontWeight: 700, margin: 0, padding: 0, textTransform: 'uppercase', letterSpacing: '0.5px' }}>To</label>
-                    <div style={{ position: 'absolute', left: '12px', top: 'calc(50% + 7px)', transform: 'translateY(-50%)', fontSize: '13px', color: '#999', pointerEvents: 'none', zIndex: 5 }}>
-                        <i className="fa fa-map-marker"></i>
-                    </div>
-                    <input
-                        type="text"
-                        placeholder="Flying to"
-                        value={toCity ? `${countries.find((c: any) => c.code === toCity)?.code} - ${countries.find((c: any) => c.code === toCity)?.name}` : toSearch}
-                        onChange={(e) => {
-                            setToSearch(e.target.value);
-                            setToCity('');
-                            setShowToDropdown(true);
-                        }}
-                        onFocus={(e) => {
-                            setShowToDropdown(true);
-                            e.currentTarget.style.borderColor = '#0499ff';
-                            e.currentTarget.style.boxShadow = '0 0 0 3px rgba(255, 107, 53, 0.1)';
-                        }}
-                        onBlur={(e) => {
-                            e.currentTarget.style.borderColor = '#ddd';
-                            e.currentTarget.style.boxShadow = 'none';
-                        }}
-                        style={{ width: '100%', padding: '8px 12px 8px 40px', border: '1px solid #ddd', borderRadius: '6px', fontSize: '13px', height: '40px', boxSizing: 'border-box', transition: 'all 0.3s', fontWeight: 500 }}
-                    />
-                    {/* TO DROPDOWN */}
-                    {showToDropdown && (
-                        <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, marginTop: '6px', background: '#fff', borderRadius: '6px', boxShadow: '0 4px 16px rgba(0,0,0,.12)', zIndex: 100, maxHeight: '200px', overflowY: 'auto' }}>
-                            {filterCities(toSearch).length > 0 ? (
-                                filterCities(toSearch).map(city => (
-                                    <div
-                                        key={city.code}
-                                        onClick={() => {
-                                            setToCity(city.code);
-                                            setToSearch('');
-                                            setShowToDropdown(false);
-                                        }}
-                                        style={{ padding: '12px 12px', borderBottom: '1px solid #f0f0f0', cursor: 'pointer', fontSize: '13px', color: '#333', transition: 'background 0.2s' }}
-                                        onMouseEnter={(e) => e.currentTarget.style.background = '#f9f9f9'}
-                                        onMouseLeave={(e) => e.currentTarget.style.background = '#fff'}
-                                    >
-                                        <strong>{city.code}</strong> - {city.name}
-                                    </div>
-                                ))
-                            ) : (
-                                <div style={{ padding: '12px', color: '#999', fontSize: '13px', textAlign: 'center' }}>No cities found</div>
-                            )}
-                        </div>
-                    )}
-                </div>
-
-                {/* SWAP BUTTON - Perfectly centered between inputs */}
+                {/* SWAP BUTTON - between the two */}
                 <button
+                    type="button"
                     className="flying-from-swap"
-                    onClick={() => {
-                        const tempCity = fromCity;
-                        setFromCity(toCity);
-                        setToCity(tempCity);
-                        setFromSearch('');
-                        setToSearch('');
-                        setShowFromDropdown(false);
-                        setShowToDropdown(false);
-                    }}
-                    style={{ position: 'absolute', top: 'calc(50% + 7px)', left: '50%', transform: 'translateX(-50%) translateY(-50%)', background: '#fff', border: '1px solid #ddd', borderRadius: '60%', cursor: 'pointer', fontSize: '13px', transition: 'all 0.3s ease', display: 'flex', alignItems: 'center', justifyContent: 'center', height: '36px', width: '36px', zIndex: 15, boxShadow: '0 2px 8px rgba(0,0,0,0.08)' }}
+                    title="Swap From and To"
+                    onClick={() => { const from = fromLoc; setFromLoc(toLoc); setToLoc(from); }}
+                    style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translateX(-50%) translateY(-50%)', background: '#fff', border: '1px solid #ddd', borderRadius: '60%', cursor: 'pointer', fontSize: '13px', transition: 'all 0.3s ease', display: 'flex', alignItems: 'center', justifyContent: 'center', height: '36px', width: '36px', zIndex: 15, boxShadow: '0 2px 8px rgba(0,0,0,0.08)' }}
                     onMouseEnter={(e) => {
                         e.currentTarget.style.background = '#f0f8ff';
                         e.currentTarget.style.borderColor = '#0066cc';
@@ -599,8 +482,11 @@ export default function FlightSearchForm({
                     children,
                     infants,
                     selectedClass,
-                    from: countries.find((c: any) => c.code === fromCity)?.name,
-                    to: countries.find((c: any) => c.code === toCity)?.name,
+                    from: airportLabel(fromLoc.airport),
+                    to: airportLabel(toLoc.airport),
+                    // Country → State → Airport of each side (shown in the popup, saved with the booking)
+                    ...locationDetails('from', fromLoc),
+                    ...locationDetails('to', toLoc),
                     departure: departureDate,
                     return: returnDate,
                     class: selectedClass,

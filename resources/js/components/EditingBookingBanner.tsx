@@ -1,3 +1,5 @@
+import { usePage } from '@inertiajs/react';
+
 /** Shown on the visa steps while "Edit" on a booking walks through them again. */
 export interface EditingBooking {
     uid: string;
@@ -22,6 +24,10 @@ export function ChangeFlag({ mode }: { mode?: 'edit' | 'amend' }) {
 }
 
 export default function EditingBookingBanner({ booking }: { booking: EditingBooking }) {
+    // Opened by "Edit Visa" on a Create Invoice Edit: cancelling goes back to that invoice
+    const { invoiceDraftVisaEdit } = usePage().props as unknown as { invoiceDraftVisaEdit?: { visa: string } | null };
+    const fromInvoice = invoiceDraftVisaEdit?.visa === booking.uid;
+
     return (
         <div className={`alert ${booking.mode === 'amend' ? 'alert-warning' : 'alert-info'} d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4`}>
             <span>
@@ -36,7 +42,7 @@ export default function EditingBookingBanner({ booking }: { booking: EditingBook
                     </>
                 )}
             </span>
-            <a href={`/admin/service-bookings/${booking.uid}`} className="btn btn-sm btn-outline-secondary">
+            <a href={fromInvoice ? '/admin/invoices/create/back' : `/admin/service-bookings/${booking.uid}`} className="btn btn-sm btn-outline-secondary">
                 Cancel editing
             </a>
         </div>

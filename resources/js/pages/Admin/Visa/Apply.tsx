@@ -70,6 +70,8 @@ interface Props {
     filters: { from: string; to: string; living_in: string | null };
     // Booking a visa for Create Invoice: the invoice's client to start with
     presetClient?: string | null;
+    // …and the flight's departure date and passengers (Self, family members, others)
+    presetApply?: PresetApply | null;
     invoiceDraftOpen?: boolean;
     visas: VisaProp[];
     visaUid: string;
@@ -88,6 +90,11 @@ interface Props {
     canSelectClient: boolean;
     // Set when opened through "Edit" on a booking
     booking?: BookingProp;
+}
+
+interface PresetApply {
+    date: string | null;
+    passengers: { source: 'self' | 'family' | 'other'; family_id: number | null; first_name: string; last_name: string }[];
 }
 
 interface BookingProp {
@@ -128,7 +135,7 @@ const capitalize = (value: string) => value.charAt(0).toUpperCase() + value.slic
  * an edited booking's applications. Self and ticked family members go back
  * to their places under the client; everyone else becomes an extra passenger.
  */
-const initialPassengers = (booking: BookingProp | undefined, clients: ClientProp[], canSelectClient: boolean, presetClient?: string | null) => {
+const initialPassengers = (booking: BookingProp | undefined, clients: ClientProp[], canSelectClient: boolean, presetClient?: string | null, presetApply?: PresetApply | null) => {
     const start = {
         date: '',
         clientUid: '',
@@ -140,13 +147,41 @@ const initialPassengers = (booking: BookingProp | undefined, clients: ClientProp
         extras: (canSelectClient ? [] : [{ key: 1, relation: 'Self', ...EMPTY_FIELDS }]) as ExtraPassenger[],
     };
     if (!booking) {
-        // Create Invoice: start with the invoice's client and their family
+        // Create Invoice: start with the invoice's client, the flight's date of departure
+        // and the flight's passengers (Self, the family members on it, the others as extras)
+        const date = presetApply?.date ?? '';
+        const pax = presetApply?.passengers ?? [];
         const preset = presetClient ? clients.find((c) => c.uid === presetClient) : undefined;
         if (preset && canSelectClient) {
             const defaults = clientDefaults(preset);
-            return { ...start, clientUid: preset.uid, selfFields: defaults.selfFields, familyFields: defaults.familyFields, familyChecked: defaults.familyChecked };
+            if (!pax.length) {
+                return { ...start, date, clientUid: preset.uid, selfFields: defaults.selfFields, familyFields: defaults.familyFields, familyChecked: defaults.familyChecked };
+            }
+            const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+            // Family members on the flight: by their id, else by name
+            const onFlight = (m: ClientProp['family'][number]) => pax.some((p) =>
+                (p.source === 'family' && p.family_id === m.id)
+                || (p.source !== 'self' && sameName(p.first_name, m.first_name ?? '') && (!p.last_name || !m.last_name || sameName(p.last_name, m.last_name))));
+            const familyChecked = Object.fromEntries(preset.family.map((m) => [m.id, onFlight(m)])) as Record<number, boolean>;
+            const takenByFamily = (p: PresetApply['passengers'][number]) => preset.family.some((m) => familyChecked[m.id]
+                && ((p.source === 'family' && p.family_id === m.id) || sameName(p.first_name, m.first_name ?? '')));
+            const extras = pax
+                .filter((p) => p.source !== 'self' && !takenByFamily(p))
+                .map((p, i) => ({ key: i + 1, relation: 'Other', ...EMPTY_FIELDS, first_name: p.first_name, last_name: p.last_name }));
+            const anyFamily = Object.values(familyChecked).some(Boolean);
+            return {
+                ...start,
+                date,
+                clientUid: preset.uid,
+                includeSelf: pax.some((p) => p.source === 'self'),
+                includeFamily: anyFamily,
+                selfFields: defaults.selfFields,
+                familyFields: defaults.familyFields,
+                familyChecked,
+                extras,
+            };
         }
-        return start;
+        return { ...start, date };
     }
 
     const pick = (p: BookingProp['passengers'][number]): PassengerFields => ({
@@ -189,9 +224,9 @@ const FEATURES = [
 ];
 
 export default function VisaApply() {
-    const { filters, visas, visaUid, costId, destinationName, destinationFlag, pricing, clients, canSelectClient, booking, presetClient, invoiceDraftOpen } =
+    const { filters, visas, visaUid, costId, destinationName, destinationFlag, pricing, clients, canSelectClient, booking, presetClient, presetApply, invoiceDraftOpen } =
         usePage().props as unknown as Props;
-    const [init] = useState(() => initialPassengers(booking, clients, canSelectClient, presetClient));
+    const [init] = useState(() => initialPassengers(booking, clients, canSelectClient, presetClient, presetApply));
 
     // Starts on the visa and cost row picked on the results page. Visa
     // Category switches between the route's visas; Visa Type between the

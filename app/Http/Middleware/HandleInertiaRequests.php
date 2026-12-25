@@ -93,7 +93,9 @@ class HandleInertiaRequests extends Middleware
             'tenantPath' => fn () => $request->attributes->get('tenant_path'),
 
             // Create Invoice is waiting for a visa to be booked (the visa pages show a banner)
-            'invoiceDraftOpen' => fn () => (bool) $request->session()->get('invoice_draft'),
+            'invoiceDraftOpen' => fn () => app(\App\Services\ManualInvoiceService::class)->draftOpen(),
+            // …or the Edit of a saved invoice is waiting for one of its visas to be edited
+            'invoiceDraftVisaEdit' => fn () => app(\App\Services\ManualInvoiceService::class)->draftVisaEdit(),
 
             // Set while an impersonation session is active, so the layout
             // can show a persistent "return to my account" banner.

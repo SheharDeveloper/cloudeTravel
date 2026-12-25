@@ -212,7 +212,50 @@ class DocumentSignService
             ],
             'taxLabel' => collect($d['taxes'] ?? [])->map(fn ($t) => "{$t['name']} {$t['percent']}%")->implode(' + ') ?: 'Tax',
             'signature' => $booking->signature,
+            'visaBlocks' => $booking->service === 'manual' ? $this->visaBlocks($booking, $d) : [],
         ];
+    }
+
+    /**
+     * Create Invoice: each visa line shown like the visa's own invoice —
+     * one row per applicant with the route, visa, fees, service charge, VAT
+     * and amount (from the visa booking the line was booked as).
+     */
+    private function visaBlocks(ServiceBooking $booking, array $d): array
+    {
+        $blocks = [];
+        foreach ($d['items'] ?? [] as $i => $item) {
+            if (($item['service'] ?? '') !== 'visa') {
+                continue;
+            }
+            $visa = ! empty($item['visa_booking'])
+                ? ServiceBooking::where('service', 'visa')->where('uid', $item['visa_booking'])->with('applications')->first()
+                : null;
+            $vd = $visa?->details ?? [];
+            $count = max((int) ($visa?->passengers ?: count($item['applicants'] ?? [])), 1);
+
+            $rows = $visa && $visa->applications->isNotEmpty()
+                ? $visa->applications->map(fn ($a) => ['name' => trim("{$a->first_name} {$a->last_name}"), 'amount' => (float) $a->amount])->all()
+                : collect($item['applicants'] ?? [])->map(fn ($a) => [
+                    'name' => (string) ($a['name'] ?? ''),
+                    'amount' => round((float) ($item['amount'] ?? 0) / $count, 2),
+                ])->all();
+
+            $blocks[$i] = [
+                'origin' => $vd['origin'] ?? null,
+                'destination' => $vd['destination'] ?? ($item['fields']['visa_country'] ?? null),
+                'visa_name' => $vd['visa_name'] ?? null,
+                'visa_type' => $vd['visa_type'] ?? ($item['fields']['visa_type'] ?? null),
+                // One applicant's share of each charge (as on the visa invoice)
+                'fee' => (float) ($vd['embassy_fee'] ?? ((float) ($visa?->base_amount ?? $item['fee'] ?? 0) / $count)),
+                'service' => (float) ($vd['service_fee'] ?? ((float) ($visa?->service_fee ?? $item['service_charge'] ?? 0) / $count)),
+                'tax' => (float) ($vd['tax_fee'] ?? ((float) ($visa?->tax_amount ?? $item['tax'] ?? 0) / $count)),
+                'show_vat' => (float) ($visa?->tax_amount ?? $item['tax'] ?? 0) > 0,
+                'rows' => $rows,
+            ];
+        }
+
+        return $blocks;
     }
 
     /** [name, email] of whoever signs: the client, else the lead passenger. */

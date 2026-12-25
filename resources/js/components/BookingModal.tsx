@@ -89,6 +89,12 @@ export default function BookingModal({ isOpen, onClose, onSuccess, searchDetails
                                 to: searchDetails.to,
                                 fromCity: searchDetails.fromCity,
                                 toCity: searchDetails.toCity,
+                                // Country → State → Airport of each side
+                                ...Object.fromEntries(
+                                    ['from', 'to'].flatMap((side) =>
+                                        ['Country', 'CountryCode', 'State', 'StateCode', 'Airport', 'AirportCode', 'AirportCity']
+                                            .map((k) => [`${side}${k}`, searchDetails[`${side}${k}`] ?? ''])),
+                                ),
                                 departureDate: searchDetails.departureDate,
                                 returnDate: searchDetails.returnDate,
                                 tripType: searchDetails.tripType,
@@ -231,14 +237,37 @@ export default function BookingModal({ isOpen, onClose, onSuccess, searchDetails
             return (
                 <div style={{ background: '#f8f9fa', padding: '20px', borderRadius: '8px', marginBottom: '24px', border: '1px solid #e9ecef' }}>
                     <h3 style={{ fontSize: '14px', fontWeight: 700, color: '#000000', marginBottom: '12px', margin: '0 0 12px 0' }}>Flight Details</h3>
+                    {/* From / To: Country, State, Airport */}
+                    {(searchDetails.fromAirportCode || searchDetails.toAirportCode) && (
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px', marginBottom: '14px' }}>
+                            {(['from', 'to'] as const).map((side) => (
+                                <div key={side} style={{ background: '#fff', border: '1px solid #e3e8ee', borderRadius: '8px', padding: '12px 14px' }}>
+                                    <p style={{ fontSize: '11px', color: '#0499ff', margin: '0 0 8px 0', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                                        <i className={side === 'from' ? 'fa fa-plane-departure' : 'fa fa-plane-arrival'} style={{ marginRight: 6 }}></i>{side === 'from' ? 'From' : 'To'}
+                                    </p>
+                                    {[
+                                        ['Country', searchDetails[`${side}Country`]],
+                                        ['State', searchDetails[`${side}State`]],
+                                        ['City', searchDetails[`${side}AirportCity`]],
+                                        ['Airport', searchDetails[`${side}AirportCode`] ? `${searchDetails[`${side}Airport`]} (${searchDetails[`${side}AirportCode`]})` : ''],
+                                    ].filter(([, v]) => v).map(([label, v]) => (
+                                        <div key={label} style={{ display: 'flex', gap: '8px', fontSize: '13px', marginBottom: '4px' }}>
+                                            <span style={{ color: '#666', minWidth: '58px', fontSize: '11px', fontWeight: 600, paddingTop: '1px' }}>{label}</span>
+                                            <span style={{ color: '#000', fontWeight: 500 }}>{v}</span>
+                                        </div>
+                                    ))}
+                                </div>
+                            ))}
+                        </div>
+                    )}
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '12px' }}>
-                        {searchDetails.from && (
+                        {!searchDetails.fromAirportCode && searchDetails.from && (
                             <div>
                                 <p style={{ fontSize: '11px', color: '#666', margin: '0 0 4px 0', fontWeight: 600 }}>From</p>
                                 <p style={{ fontSize: '13px', color: '#000000', margin: 0, fontWeight: 500 }}>{searchDetails.from}</p>
                             </div>
                         )}
-                        {searchDetails.to && (
+                        {!searchDetails.toAirportCode && searchDetails.to && (
                             <div>
                                 <p style={{ fontSize: '11px', color: '#666', margin: '0 0 4px 0', fontWeight: 600 }}>To</p>
                                 <p style={{ fontSize: '13px', color: '#000000', margin: 0, fontWeight: 500 }}>{searchDetails.to}</p>

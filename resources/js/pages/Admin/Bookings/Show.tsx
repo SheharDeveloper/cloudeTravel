@@ -49,6 +49,20 @@ interface BookingNote {
     updated_at: string;
 }
 
+/** A flight's From / To: the airport, then its city, state and country (older bookings: what was saved) */
+function FlightSide({ data, side, fallback }: { data: any; side: 'from' | 'to'; fallback?: string }) {
+    const code = data?.[`${side}AirportCode`];
+    if (!code) return <>{data?.[side] || data?.[`${side}City`] || fallback || 'N/A'}</>;
+    const place = [data?.[`${side}AirportCity`], data?.[`${side}State`], data?.[`${side}Country`]].filter(Boolean).join(', ');
+
+    return (
+        <>
+            {data?.[`${side}Airport`]} ({code})
+            {place && <span className="d-block small text-muted fw-normal">{place}</span>}
+        </>
+    );
+}
+
 export default function BookingShow() {
     const page = usePage();
     const bookingUid = (page.url.match(/\/admin\/bookings\/([a-f0-9-]+)/) || [])[1];
@@ -453,11 +467,11 @@ export default function BookingShow() {
                                         <div className="row">
                                             <div className="col-md-6 mb-3">
                                                 <label className="text-muted small">From</label>
-                                                <p className="fw-semibold">{(booking.flight_data?.from || booking.flight_data?.fromCity || booking.from_city) || 'N/A'}</p>
+                                                <p className="fw-semibold"><FlightSide data={booking.flight_data} side="from" fallback={booking.from_city} /></p>
                                             </div>
                                             <div className="col-md-6 mb-3">
                                                 <label className="text-muted small">To</label>
-                                                <p className="fw-semibold">{(booking.flight_data?.to || booking.flight_data?.toCity || booking.to_city) || 'N/A'}</p>
+                                                <p className="fw-semibold"><FlightSide data={booking.flight_data} side="to" fallback={booking.to_city} /></p>
                                             </div>
                                             <div className="col-md-6 mb-3">
                                                 <label className="text-muted small">Departure Date</label>
@@ -838,11 +852,11 @@ export default function BookingShow() {
                                                     <>
                                                         <tr>
                                                             <td className="fw-semibold text-muted">From City</td>
-                                                            <td>{booking.flight_data?.from || booking.flight_data?.fromCity || booking.from_city || 'N/A'}</td>
+                                                            <td><FlightSide data={booking.flight_data} side="from" fallback={booking.from_city} /></td>
                                                         </tr>
                                                         <tr>
                                                             <td className="fw-semibold text-muted">To City</td>
-                                                            <td>{booking.flight_data?.to || booking.flight_data?.toCity || booking.to_city || 'N/A'}</td>
+                                                            <td><FlightSide data={booking.flight_data} side="to" fallback={booking.to_city} /></td>
                                                         </tr>
                                                         <tr>
                                                             <td className="fw-semibold text-muted">Departure Date</td>
