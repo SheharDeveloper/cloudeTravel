@@ -16,6 +16,7 @@ class ContactInfoRequest extends FormRequest
         return [
             'email' => 'nullable|email',
             'phone' => 'nullable|string',
+            'whatsapp' => 'nullable|string|max:30',
             'location' => 'nullable|string',
             'address' => 'nullable|string',
             'facebook_url' => 'nullable|url',

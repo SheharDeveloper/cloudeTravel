@@ -8,6 +8,7 @@ export interface ContactInfo {
     id?: number;
     email?: string; // Company email address
     phone?: string; // Company phone number
+    whatsapp?: string; // WhatsApp number (header + WhatsApp button)
     location?: string; // City/location name
     address?: string; // Full street address
     facebook_url?: string; // Facebook profile URL

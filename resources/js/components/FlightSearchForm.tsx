@@ -320,7 +320,7 @@ export default function FlightSearchForm({
             <div className="flight-search-row2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '50px', marginBottom: '16px', alignItems: 'flex-start', marginTop: '8px' }}>
                 {/* Combined Date Range Picker */}
                 <div ref={calendarRef} style={{ width: '100%', position: 'relative' }}>
-                    <label style={{ display: 'block', fontSize: '10px', color: '#000000', marginBottom: '4px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>When</label>
+                    <label style={{ display: 'block', fontSize: '10px', color: '#000000', marginBottom: '4px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>DATES</label>
                     <div
                         onClick={() => {
                             setShowDateRangePicker(!showDateRangePicker);
@@ -385,7 +385,7 @@ export default function FlightSearchForm({
 
                 {/* Travellers & Class */}
                 <div ref={travellerRef} style={{ position: 'relative', width: '100%' }}>
-                    <label style={{ display: 'block', fontSize: '10px', color: '#000000', marginBottom: '4px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Who</label>
+                    <label style={{ display: 'block', fontSize: '10px', color: '#000000', marginBottom: '4px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>TRAVELERS</label>
                     <div
                         onClick={() => {
                             setShowTravellerModal(!showTravellerModal);

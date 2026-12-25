@@ -230,7 +230,7 @@ export default function HotelsSearchForm(): React.ReactElement {
                 {/* Dates (WHEN) */}
                 <div ref={datePickerRef} style={{ position: 'relative' }}>
                     <label style={{ display: 'block', fontSize: '10px', color: '#000000', marginBottom: '4px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                        When
+                        DATES
                     </label>
                     <div
                         onClick={() => {
@@ -301,7 +301,7 @@ export default function HotelsSearchForm(): React.ReactElement {
 
                 {/* WHO - Guests and Rooms */}
                 <div ref={guestModalRef} style={{ position: 'relative' }}>
-                    <label style={{ display: 'block', fontSize: '10px', color: '#000000', marginBottom: '4px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Who</label>
+                    <label style={{ display: 'block', fontSize: '10px', color: '#000000', marginBottom: '4px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>TRAVELERS</label>
                     <div style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'space-between', height: '40px', border: '1px solid #ddd', borderRadius: '6px', background: '#fff', padding: '0 12px', cursor: 'pointer', transition: 'all 0.3s' }}
                         onClick={() => {
                             setShowGuestModal(!showGuestModal);

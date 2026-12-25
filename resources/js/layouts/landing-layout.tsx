@@ -20,9 +20,16 @@ const mobileResponsiveStyles = `
             justify-content: space-between !important;
             align-items: center !important;
             padding: 0 16px !important;
-            height: 70px !important;
-            min-height: 70px !important;
+            height: 82px !important;
+            min-height: 82px !important;
             flex-wrap: nowrap !important;
+        }
+
+        .landing-topbar {
+            padding: 7px 12px !important;
+            justify-content: center !important;
+            gap: 14px !important;
+            font-size: 12px !important;
         }
 
         .navbar-logo {
@@ -34,8 +41,9 @@ const mobileResponsiveStyles = `
         }
 
         .navbar-logo img {
-            width: 45px !important;
-            height: 45px !important;
+            width: auto !important;
+            max-width: 170px !important;
+            height: 64px !important;
             object-fit: contain !important;
         }
 
@@ -182,6 +190,13 @@ export default function LandingLayout({ children }: Props) {
         setContactInfo(data);
     };
 
+    // Header: the phone and WhatsApp numbers from Contact Info (WhatsApp falls back to the phone)
+    const phoneNumber: string = (contactInfo?.phone || '').trim();
+    const whatsappNumber: string = (contactInfo?.whatsapp || contactInfo?.phone || '').trim();
+    const telHref = phoneNumber ? `tel:${phoneNumber.replace(/[^\d+]/g, '')}` : '';
+    const whatsappDigits = whatsappNumber.replace(/\D/g, '');
+    const whatsappHref = whatsappDigits ? `https://wa.me/${whatsappDigits}` : 'https://wa.me/message/W5DBNURIYOKOF1';
+
     const otherServices = [
         'New Indian Passport',
         'Passport Renewal',
@@ -197,10 +212,28 @@ export default function LandingLayout({ children }: Props) {
             </Head>
             <style>{mobileResponsiveStyles}</style>
             <div style={{ fontFamily: "'Open Sans', sans-serif", background: '#fff', color: '#333', fontSize: '13px', minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
+            {/* TOP BAR: phone and WhatsApp numbers (Contact Info) */}
+            {(phoneNumber || whatsappDigits) && (
+                <div className="landing-topbar" style={{ background: '#0f2a47', color: '#fff', padding: '9px 40px', display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '24px', fontSize: '14px', flexWrap: 'wrap' }}>
+                    {phoneNumber && (
+                        <a href={telHref} style={{ color: '#fff', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '7px', whiteSpace: 'nowrap' }}>
+                            <i className="fa fa-phone" style={{ fontSize: '13px' }}></i>
+                            Call: {phoneNumber}
+                        </a>
+                    )}
+                    {whatsappDigits && (
+                        <a href={whatsappHref} target="_blank" rel="noopener noreferrer" style={{ color: '#fff', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '7px', whiteSpace: 'nowrap' }}>
+                            <i className="fab fa-whatsapp" style={{ color: '#25D366', fontSize: '16px' }}></i>
+                            WhatsApp: {whatsappNumber}
+                        </a>
+                    )}
+                </div>
+            )}
+
             {/* NAVBAR */}
-            <nav className="landing-navbar" style={{ background: '#FFFFFF', padding: '0 40px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', height: '70px', borderBottom: '1px solid #f0f0f0', boxShadow: '0 2px 8px rgba(0,0,0,.06)' }}>
+            <nav className="landing-navbar" style={{ background: '#FFFFFF', padding: '0 40px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', height: '104px', borderBottom: '1px solid #f0f0f0', boxShadow: '0 2px 8px rgba(0,0,0,.06)' }}>
                 <Link className="navbar-logo" href="/" style={{ display: 'flex', alignItems: 'center', gap: '8px', textDecoration: 'none', minWidth: isMobile ? '60px' : '120px' }}>
-                    <img src={contactInfo?.logo || LOGO_PATH} alt={logoConfig.alt} style={{ height: isMobile ? 40 : 50, width: 'auto', maxWidth: isMobile ? 100 : 160, objectFit: 'contain' }} />
+                    <img src={contactInfo?.logo || LOGO_PATH} alt={logoConfig.alt} style={{ height: isMobile ? 64 : 92, width: 'auto', maxWidth: isMobile ? 170 : 300, objectFit: 'contain' }} />
                 </Link>
 
                 {/* Hamburger Button */}
@@ -212,7 +245,7 @@ export default function LandingLayout({ children }: Props) {
                     <i className={`fa ${mobileMenuOpen ? 'fa-times' : 'fa-bars'}`}></i>
                 </button>
 
-                <ul className="navbar-menu" style={{ display: 'flex', alignItems: 'center', gap: '28px', listStyle: 'none', margin: 0, padding: 0, flex: 1, justifyContent: 'center' }}>
+                <ul className="navbar-menu" style={{ display: 'flex', alignItems: 'center', gap: '28px', listStyle: 'none', margin: 0, padding: 0, flex: 1, justifyContent: 'flex-end' }}>
                     {/* HOME - Active state indicator: orange color + underline when on home page */}
                     <li><Link href="/" style={{ color: isCurrentUrl('/') ? '#0499ff' : '#333', fontSize: '14px', fontWeight: isCurrentUrl('/') ? 600 : 500, textDecoration: 'none', borderBottom: isCurrentUrl('/') ? '3px solid #0499ff' : 'none', paddingBottom: '5px', transition: 'all 0.3s' }} onMouseEnter={(e) => !isCurrentUrl('/') && (e.currentTarget.style.color = '#0499ff')} onMouseLeave={(e) => !isCurrentUrl('/') && (e.currentTarget.style.color = '#333')}>Home</Link></li>
 
@@ -256,7 +289,6 @@ export default function LandingLayout({ children }: Props) {
                     {/* CONTACT US - Active state indicator: orange color + underline when on contact-us page */}
                     <li><Link href="/contact-us" style={{ color: isCurrentUrl('/contact-us') ? '#0499ff' : '#333', fontSize: '14px', fontWeight: isCurrentUrl('/contact-us') ? 600 : 500, textDecoration: 'none', borderBottom: isCurrentUrl('/contact-us') ? '3px solid #0499ff' : 'none', paddingBottom: '5px', transition: 'all 0.3s' }} onMouseEnter={(e) => !isCurrentUrl('/contact-us') && (e.currentTarget.style.color = '#ff6b35')} onMouseLeave={(e) => !isCurrentUrl('/contact-us') && (e.currentTarget.style.color = '#333')}>Contact Us</Link></li>
                 </ul>
-                <a className="navbar-cta" href="tel:+1234567890" style={{ background: '#0499ff', color: '#fff', padding: '10px 22px', borderRadius: '4px', fontWeight: 700, fontSize: '13px', textDecoration: 'none', cursor: 'pointer', transition: 'all 0.3s' }} onMouseEnter={(e) => e.currentTarget.style.background = '#0277d8'} onMouseLeave={(e) => e.currentTarget.style.background = '#0499ff'}>CALL NOW</a>
             </nav>
 
             {/* MOBILE MENU */}
@@ -271,7 +303,6 @@ export default function LandingLayout({ children }: Props) {
                     {/* CONTACT US - Active state in mobile menu */}
                     <li><Link href="/contact-us" style={{ color: isCurrentUrl('/contact-us') ? '#ff6b35' : '#333', fontSize: '14px', fontWeight: isCurrentUrl('/contact-us') ? 600 : 500, textDecoration: 'none' }}>Contact Us</Link></li>
 
-                    <li><a href="tel:+1234567890" style={{ background: '#0499ff', color: '#fff', padding: '8px 15px', borderRadius: '4px', fontWeight: 700, fontSize: '13px', textDecoration: 'none', display: 'inline-block' }}>CALL NOW</a></li>
                 </ul>
             </div>
 
@@ -281,7 +312,7 @@ export default function LandingLayout({ children }: Props) {
             </main>
 
             {/* WhatsApp Float */}
-            <a href="https://wa.me/message/W5DBNURIYOKOF1" target="_blank" rel="noopener noreferrer" style={{ position: 'fixed', right: '18px', bottom: '80px', width: '44px', height: '44px', background: '#25D366', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: '22px', zIndex: 999, boxShadow: '0 3px 12px rgba(0,0,0,.25)', textDecoration: 'none' }}>
+            <a href={whatsappHref} target="_blank" rel="noopener noreferrer" style={{ position: 'fixed', right: '18px', bottom: '80px', width: '44px', height: '44px', background: '#25D366', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: '22px', zIndex: 999, boxShadow: '0 3px 12px rgba(0,0,0,.25)', textDecoration: 'none' }}>
                 <i className="fab fa-whatsapp"></i>
             </a>
 

@@ -178,6 +178,8 @@ class ContactInfoService
             }
             $file = $data['logo'];
             $path = $file->store('contact', 'public');
+            // Crop the white margin, so the logo shows big in the header / invoices
+            app(LogoTrimService::class)->trim($path);
             $data['logo'] = Storage::url($path);
         } else if (!isset($data['logo']) && $contact) {
             // Keep existing logo if no file uploaded
