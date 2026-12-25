@@ -113,7 +113,7 @@ export default function ApplicationDocumentsTab({ applicationUid, documents, can
                         </div>
                     ) : (
                         <div className="table-responsive">
-                            <table className="table align-middle mb-0">
+                            <table className="table align-middle mb-0 app-docs-table">
                                 <thead className="table-light">
                                     <tr>
                                         <th style={{ width: 60 }}>#</th>

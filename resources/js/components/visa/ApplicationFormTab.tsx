@@ -391,7 +391,7 @@ export default function ApplicationFormTab({ applicationUid, form, canEdit = tru
                             ))}
                         </div>
                     </div>
-                    <div className="card-footer d-flex justify-content-between align-items-center flex-wrap gap-2" style={{ padding: '14px 20px' }}>
+                    <div className="card-footer af-step-actions d-flex justify-content-between align-items-center flex-wrap gap-2" style={{ padding: '14px 20px' }}>
                         <div className="d-flex gap-2">
                             {editingFromReview ? (
                                 <button
@@ -477,7 +477,7 @@ export default function ApplicationFormTab({ applicationUid, form, canEdit = tru
 
                     {canEdit && (
                         <div className="card mb-4" style={{ height: 'auto' }}>
-                            <div className="card-body d-flex justify-content-between align-items-center flex-wrap gap-2" style={{ padding: '14px 20px' }}>
+                            <div className="card-body af-step-actions d-flex justify-content-between align-items-center flex-wrap gap-2" style={{ padding: '14px 20px' }}>
                                 <div className="d-flex gap-2">
                                     <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => goTo(position - 1)}>
                                         <i className="fa fa-arrow-left me-2"></i>Back
@@ -784,7 +784,7 @@ function FollowUpSection({ title, def, data, onChange, idPrefix, appUrl, countri
     const setMore = (name: string, section: SectionAnswers) => onChange({ ...data, more: { ...(data.more ?? {}), [name]: section } });
 
     return (
-        <div className="border rounded p-3" style={{ background: '#f8f9fc', borderLeft: '3px solid #6d28d9' }}>
+        <div className="af-followup border rounded p-3" style={{ background: '#f8f9fc', borderLeft: '3px solid #6d28d9' }}>
             <div className="small fw-semibold text-primary mb-2">
                 <i className="fa fa-level-up-alt fa-rotate-90 me-2"></i>{title}
             </div>
@@ -1011,8 +1011,8 @@ function FileInput({ appUrl, id, value, invalid, onChange }: {
     return (
         <div>
             {file ? (
-                <div className={`d-flex align-items-center justify-content-between gap-2 form-control ${invalid ? 'is-invalid' : ''}`} style={{ minHeight: 42 }}>
-                    <span className="text-truncate"><FileLink appUrl={appUrl} value={value} /></span>
+                <div className={`af-file-chip d-flex align-items-center justify-content-between gap-2 form-control ${invalid ? 'is-invalid' : ''}`} style={{ minHeight: 42 }}>
+                    <span className="text-truncate af-file-name"><FileLink appUrl={appUrl} value={value} /></span>
                     <span className="d-flex gap-2 flex-shrink-0">
                         <button type="button" className="btn btn-link btn-sm p-0" onClick={() => inputRef.current?.click()} disabled={uploading}>Replace</button>
                         <button type="button" className="btn btn-link btn-sm p-0 text-danger" onClick={() => onChange('')}>Remove</button>
