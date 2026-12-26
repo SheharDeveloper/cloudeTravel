@@ -177,6 +177,28 @@ export default function ClientLayout({ title, children }: { title: string; child
                     .client-portal .af-step-actions > div { flex: 1 1 100%; flex-wrap: wrap; }
                     .client-portal .af-step-actions > div > .btn { flex: 1 1 0; padding-top: 9px; padding-bottom: 9px; white-space: nowrap; }
                     .client-portal .af-step-actions .af-next { width: 100%; justify-content: center; text-align: center; }
+
+                    /* Text a step larger on phones (the dashboard theme's sizes are small); desktop unchanged */
+                    .client-portal { font-size: 15px; }
+                    .client-portal .page-title h1 { font-size: 19px; }
+                    .client-portal .page-title .breadcrumb-item { font-size: 13.5px; }
+                    .client-portal .card-title, .client-portal .card-header h4, .client-portal .card-header h5 { font-size: 17px; }
+                    .client-portal p, .client-portal li, .client-portal td, .client-portal th,
+                    .client-portal .list-group-item, .client-portal .alert { font-size: 15px; }
+                    .client-portal small, .client-portal .small, .client-portal .text-muted.small { font-size: 13px !important; }
+                    .client-portal label, .client-portal .form-label { font-size: 14px; }
+                    .client-portal .btn { font-size: 15px; }
+                    .client-portal .btn-sm { font-size: 14px; }
+                    .client-portal .badge { font-size: 12.5px; }
+                    .client-portal .nav-scroll .nav-link { font-size: 15px; }
+                    .client-portal table.client-stack td::before { font-size: 13px; }
+                    .client-portal table.app-docs-table.client-stack td::before { font-size: 12px; }
+                    .client-portal table.app-docs-table.client-stack td:nth-child(2) .fw-semibold { font-size: 16px; }
+                    .client-portal .booking-chat .card-header .card-title { font-size: 16px; }
+                    .client-portal .booking-chat .chat-bubble { font-size: 15px; }
+                    .header .header-left h5 { font-size: 16px; }
+                    .deznav .metismenu > li > a .nav-text { font-size: 15.5px; }
+                    .deznav .metismenu .menu-title { font-size: 12.5px; }
                 }
             `}</style>
 
