@@ -158,16 +158,17 @@ export default function AirportTransportForm(): React.ReactElement {
             </div>
 
             {/* Row 1: Airport & Location */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '56px', marginBottom: '14px', alignItems: 'flex-start', position: 'relative' }}>
+            <div className="ct-row ct-pair" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '56px', marginBottom: '14px', alignItems: 'flex-start', position: 'relative' }}>
                 {/* Pickup Airport */}
-                <div ref={pickupRef} style={{ position: 'relative', width: '100%' }}>
+                <div ref={pickupRef} className="ct-field" style={{ position: 'relative', width: '100%' }}>
                     <label style={{ display: 'block', fontSize: '10px', color: '#000000', marginBottom: '4px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
                         FROM
                     </label>
-                    <div style={{ position: 'absolute', left: '12px', top: '65%', transform: 'translateY(-50%)', fontSize: '13px', color: '#999', pointerEvents: 'none', zIndex: 5 }}>
+                    <div className="ct-icon" style={{ position: 'absolute', left: '12px', top: '65%', transform: 'translateY(-50%)', fontSize: '13px', color: '#999', pointerEvents: 'none', zIndex: 5 }}>
                         <i className="fa fa-plane"></i>
                     </div>
                     <input
+                        className="ct-box"
                         type="text"
                         placeholder='Pick-up location'
                         value={pickupAirport ? `${airportList.find(a => a.code === pickupAirport)?.code} - ${airportList.find(a => a.code === pickupAirport)?.name}` : pickupSearch}
@@ -213,14 +214,15 @@ export default function AirportTransportForm(): React.ReactElement {
                 </div>
 
                 {/* Drop-off Location */}
-                <div ref={destinationRef} style={{ position: 'relative', width: '100%' }}>
+                <div ref={destinationRef} className="ct-field" style={{ position: 'relative', width: '100%' }}>
                     <label style={{ display: 'block', fontSize: '10px', color: '#000000', marginBottom: '4px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
                         TO
                     </label>
-                    <div style={{ position: 'absolute', left: '12px', top: '65%', transform: 'translateY(-50%)', fontSize: '13px', color: '#999', pointerEvents: 'none', zIndex: 5 }}>
+                    <div className="ct-icon" style={{ position: 'absolute', left: '12px', top: '65%', transform: 'translateY(-50%)', fontSize: '13px', color: '#999', pointerEvents: 'none', zIndex: 5 }}>
                         <i className="fa fa-map-marker"></i>
                     </div>
                     <input
+                        className="ct-box"
                         type="text"
                         placeholder='Drop-off location'
                         value={destinationLocation || destinationSearch}
@@ -267,6 +269,7 @@ export default function AirportTransportForm(): React.ReactElement {
 
                 {/* Swap Button - Centered between FROM and TO */}
                 <button
+                    className="ct-swap"
                     onClick={() => {
                         const temp = pickupAirport;
                         setPickupAirport(destinationLocation as any);
@@ -289,14 +292,15 @@ export default function AirportTransportForm(): React.ReactElement {
             </div>
 
             {/* Row 2: Date, Time & Passengers */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '16px', marginBottom: '14px', alignItems: 'flex-start' }}>
+            <div className="ct-row" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '16px', marginBottom: '14px', alignItems: 'flex-start' }}>
                 {/* Pickup Date */}
-                <div style={{ position: 'relative', width: '100%' }}>
+                <div className="ct-field" style={{ position: 'relative', width: '100%' }}>
                     <label style={{ display: 'block', fontSize: '10px', color: '#000000', marginBottom: '4px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>DATES</label>
-                    <div style={{ position: 'absolute', left: '12px', top: '65%', transform: 'translateY(-50%)', fontSize: '13px', color: '#999', pointerEvents: 'none', zIndex: 5 }}>
+                    <div className="ct-icon" style={{ position: 'absolute', left: '12px', top: '65%', transform: 'translateY(-50%)', fontSize: '13px', color: '#999', pointerEvents: 'none', zIndex: 5 }}>
                         <i className="fa fa-calendar"></i>
                     </div>
                     <input
+                        className="ct-box"
                         type="date"
                         value={pickupDate}
                         onChange={(e) => setPickupDate(e.target.value)}
@@ -313,12 +317,13 @@ export default function AirportTransportForm(): React.ReactElement {
                 </div>
 
                 {/* Pickup Time */}
-                <div style={{ position: 'relative', width: '100%' }}>
+                <div className="ct-field" style={{ position: 'relative', width: '100%' }}>
                     <label style={{ display: 'block', fontSize: '10px', color: '#000000', marginBottom: '4px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>TIME</label>
-                    <div style={{ position: 'absolute', left: '12px', top: '65%', transform: 'translateY(-50%)', fontSize: '13px', color: '#999', pointerEvents: 'none', zIndex: 5 }}>
+                    <div className="ct-icon" style={{ position: 'absolute', left: '12px', top: '65%', transform: 'translateY(-50%)', fontSize: '13px', color: '#999', pointerEvents: 'none', zIndex: 5 }}>
                         <i className="fa fa-clock-o"></i>
                     </div>
                     <input
+                        className="ct-box"
                         type="time"
                         value={pickupTime}
                         onChange={(e) => setPickupTime(e.target.value)}
@@ -335,12 +340,13 @@ export default function AirportTransportForm(): React.ReactElement {
                 </div>
 
                 {/* Passengers */}
-                <div style={{ position: 'relative', width: '100%' }}>
+                <div className="ct-field" style={{ position: 'relative', width: '100%' }}>
                     <label style={{ display: 'block', fontSize: '10px', color: '#000000', marginBottom: '4px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>TRAVELERS</label>
-                    <div style={{ position: 'absolute', left: '12px', top: '65%', transform: 'translateY(-50%)', fontSize: '13px', color: '#999', pointerEvents: 'none', zIndex: 5 }}>
+                    <div className="ct-icon" style={{ position: 'absolute', left: '12px', top: '65%', transform: 'translateY(-50%)', fontSize: '13px', color: '#999', pointerEvents: 'none', zIndex: 5 }}>
                         <i className="fa fa-users"></i>
                     </div>
                     <select
+                        className="ct-box"
                         value={passengers}
                         onChange={(e) => setPassengers(parseInt(e.target.value))}
                         style={{ width: '100%', padding: '8px 12px 8px 40px', border: '1px solid #ddd', borderRadius: '6px', fontSize: '13px', height: '40px', boxSizing: 'border-box', cursor: 'pointer', backgroundColor: '#fff', transition: 'all 0.3s', fontWeight: 500 }}
@@ -366,14 +372,15 @@ export default function AirportTransportForm(): React.ReactElement {
                     <h4 style={{ fontSize: '14px', fontWeight: 700, color: '#000000', marginBottom: '16px' }}>Return Trip</h4>
 
                     {/* Return Row 1: Return Locations */}
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '56px', marginBottom: '14px', alignItems: 'flex-start', position: 'relative' }}>
+                    <div className="ct-row ct-pair" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '56px', marginBottom: '14px', alignItems: 'flex-start', position: 'relative' }}>
                         {/* Return Pickup Location - Auto-filled from outbound drop-off */}
-                        <div style={{ position: 'relative', width: '100%' }}>
+                        <div className="ct-field" style={{ position: 'relative', width: '100%' }}>
                             <label style={{ display: 'block', fontSize: '10px', color: '#000000', marginBottom: '4px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>RETURN FROM</label>
-                            <div style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', fontSize: '13px', color: '#999', pointerEvents: 'none', zIndex: 5 }}>
+                            <div className="ct-icon" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', fontSize: '13px', color: '#999', pointerEvents: 'none', zIndex: 5 }}>
                                 <i className="fa fa-map-marker"></i>
                             </div>
                             <input
+                                className="ct-box"
                                 type="text"
                                 placeholder='Return pick-up location'
                                 value={returnPickupLocation || destinationLocation}
@@ -385,12 +392,13 @@ export default function AirportTransportForm(): React.ReactElement {
                         </div>
 
                         {/* Return Drop-off Location - Auto-filled from outbound pickup */}
-                        <div style={{ position: 'relative', width: '100%' }}>
+                        <div className="ct-field" style={{ position: 'relative', width: '100%' }}>
                             <label style={{ display: 'block', fontSize: '10px', color: '#000000', marginBottom: '4px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>RETURN TO</label>
-                            <div style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', fontSize: '13px', color: '#999', pointerEvents: 'none', zIndex: 5 }}>
+                            <div className="ct-icon" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', fontSize: '13px', color: '#999', pointerEvents: 'none', zIndex: 5 }}>
                                 <i className="fa fa-map-marker"></i>
                             </div>
                             <input
+                                className="ct-box"
                                 type="text"
                                 placeholder='Return drop-off location'
                                 value={returnDestinationLocation || pickupAirport}
@@ -403,14 +411,15 @@ export default function AirportTransportForm(): React.ReactElement {
                     </div>
 
                     {/* Return Row 2: Return Date & Time */}
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '14px', alignItems: 'flex-start' }}>
+                    <div className="ct-row" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '14px', alignItems: 'flex-start' }}>
                         {/* Return Date */}
-                        <div style={{ position: 'relative', width: '100%' }}>
+                        <div className="ct-field" style={{ position: 'relative', width: '100%' }}>
                             <label style={{ display: 'block', fontSize: '10px', color: '#000000', marginBottom: '4px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>RETURN WHEN</label>
-                            <div style={{ position: 'absolute', left: '12px', top: '65%', transform: 'translateY(-50%)', fontSize: '13px', color: '#999', pointerEvents: 'none', zIndex: 5 }}>
+                            <div className="ct-icon" style={{ position: 'absolute', left: '12px', top: '65%', transform: 'translateY(-50%)', fontSize: '13px', color: '#999', pointerEvents: 'none', zIndex: 5 }}>
                                 <i className="fa fa-calendar"></i>
                             </div>
                             <input
+                                className="ct-box"
                                 type="date"
                                 value={returnDate}
                                 onChange={(e) => setReturnDate(e.target.value)}
@@ -427,12 +436,13 @@ export default function AirportTransportForm(): React.ReactElement {
                         </div>
 
                         {/* Return Time */}
-                        <div style={{ position: 'relative', width: '100%' }}>
+                        <div className="ct-field" style={{ position: 'relative', width: '100%' }}>
                             <label style={{ display: 'block', fontSize: '10px', color: '#000000', marginBottom: '4px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>RETURN TIME</label>
-                            <div style={{ position: 'absolute', left: '12px', top: '65%', transform: 'translateY(-50%)', fontSize: '13px', color: '#999', pointerEvents: 'none', zIndex: 5 }}>
+                            <div className="ct-icon" style={{ position: 'absolute', left: '12px', top: '65%', transform: 'translateY(-50%)', fontSize: '13px', color: '#999', pointerEvents: 'none', zIndex: 5 }}>
                                 <i className="fa fa-clock-o"></i>
                             </div>
                             <input
+                                className="ct-box"
                                 type="time"
                                 value={returnTime}
                                 onChange={(e) => setReturnTime(e.target.value)}
@@ -454,6 +464,7 @@ export default function AirportTransportForm(): React.ReactElement {
             {/* Search Button */}
             <div style={{ display: 'flex', justifyContent: 'center', marginTop: '20px' }}>
                 <button
+                    className="ct-search-btn"
                     onClick={handleSearch}
                     style={{
                         background: '#0499ff',

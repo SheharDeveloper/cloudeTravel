@@ -49,7 +49,7 @@ class ApplicationDocumentController extends Controller
             $document,
             $request->file('file'),
             Auth::guard('agency')->user() ?? Auth::guard('web')->user(),
-            $this->applicationService->isSuperadmin() ? ApplicationDocument::ROLE_ADMIN : ApplicationDocument::ROLE_AGENCY,
+            VisaApplicationService::isAdminSide() ? ApplicationDocument::ROLE_ADMIN : ApplicationDocument::ROLE_AGENCY,
         );
 
         return back()->with('success', 'Document uploaded.');
@@ -73,7 +73,7 @@ class ApplicationDocumentController extends Controller
     /** Superadmin only: removes an uploaded file (the request stays). The agency replaces files instead. */
     public function removeFile(string $uid, int $document)
     {
-        abort_unless($this->applicationService->isSuperadmin(), 403);
+        abort_unless(VisaApplicationService::isAdminSide('edit'), 403);
 
         $this->documentService->removeFile($this->applicationService->findViewable($uid), $document);
 

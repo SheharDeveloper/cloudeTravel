@@ -148,15 +148,16 @@ export default function HotelsSearchForm(): React.ReactElement {
             </div>
 
             {/* Row 1: WHERE and CITY */}
-            <div className="hotel-search-row1" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '16px', alignItems: 'flex-start' }}>
+            <div className="hotel-search-row1 ct-row" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '16px', alignItems: 'flex-start' }}>
                 {/* WHERE - Country Selection */}
-                <div ref={hotelRef} style={{ position: 'relative', width: '100%' }}>
+                <div ref={hotelRef} className="ct-field" style={{ position: 'relative', width: '100%' }}>
                     <label style={{ display: 'block', fontSize: '10px', color: '#000000', marginBottom: '4px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Where</label>
-                    <div style={{ position: 'absolute', left: '12px', top: 'calc(50% + 7px)', transform: 'translateY(-50%)', fontSize: '13px', color: '#999', pointerEvents: 'none', zIndex: 5 }}>
+                    <div className="ct-icon" style={{ position: 'absolute', left: '12px', top: 'calc(50% + 7px)', transform: 'translateY(-50%)', fontSize: '13px', color: '#999', pointerEvents: 'none', zIndex: 5 }}>
                         <i className="fa fa-map-marker"></i>
                     </div>
                     <input
                         type="text"
+                        className="ct-box"
                         placeholder="Staying in"
                         value={hotelCity ? `${countries.find((c: any) => c.code === hotelCity)?.code} - ${countries.find((c: any) => c.code === hotelCity)?.name}` : hotelSearch}
                         onChange={(e) => {
@@ -202,10 +203,12 @@ export default function HotelsSearchForm(): React.ReactElement {
                 </div>
 
                 {/* CITY - Manual City Entry */}
-                <div style={{ position: 'relative', width: '100%' }}>
+                <div className="ct-field" style={{ position: 'relative', width: '100%' }}>
                     <label style={{ display: 'block', fontSize: '10px', color: '#000000', marginBottom: '4px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>City</label>
+                    <span className="ct-icon ct-mobile-only"><i className="fa fa-building"></i></span>
                     <input
                         type="text"
+                        className="ct-box"
                         placeholder="Enter city name..."
                         value={hotelCityManual}
                         onChange={(e) => setHotelCityManual(e.target.value)}
@@ -226,13 +229,14 @@ export default function HotelsSearchForm(): React.ReactElement {
             </div>
 
             {/* Row 2: WHEN and WHO */}
-            <div className="hotel-search-row2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '16px', alignItems: 'flex-start' }}>
+            <div className="hotel-search-row2 ct-row" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '16px', alignItems: 'flex-start' }}>
                 {/* Dates (WHEN) */}
-                <div ref={datePickerRef} style={{ position: 'relative' }}>
+                <div ref={datePickerRef} className="ct-field" style={{ position: 'relative' }}>
                     <label style={{ display: 'block', fontSize: '10px', color: '#000000', marginBottom: '4px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
                         DATES
                     </label>
                     <div
+                        className="ct-box"
                         onClick={() => {
                             setShowDatePicker(!showDatePicker);
                             if (!showDatePicker) setShowGuestModal(false);
@@ -247,7 +251,7 @@ export default function HotelsSearchForm(): React.ReactElement {
                             e.currentTarget.style.boxShadow = 'none';
                         }}
                     >
-                        <div style={{ fontSize: '16px', color: '#000000', marginRight: '12px', display: 'flex', alignItems: 'center' }}>
+                        <div className="ct-icon" style={{ fontSize: '16px', color: '#000000', marginRight: '12px', display: 'flex', alignItems: 'center' }}>
                             <i className="fa fa-calendar"></i>
                         </div>
                         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
@@ -300,9 +304,9 @@ export default function HotelsSearchForm(): React.ReactElement {
                 </div>
 
                 {/* WHO - Guests and Rooms */}
-                <div ref={guestModalRef} style={{ position: 'relative' }}>
+                <div ref={guestModalRef} className="ct-field" style={{ position: 'relative' }}>
                     <label style={{ display: 'block', fontSize: '10px', color: '#000000', marginBottom: '4px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>TRAVELERS</label>
-                    <div style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'space-between', height: '40px', border: '1px solid #ddd', borderRadius: '6px', background: '#fff', padding: '0 12px', cursor: 'pointer', transition: 'all 0.3s' }}
+                    <div className="ct-box" style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'space-between', height: '40px', border: '1px solid #ddd', borderRadius: '6px', background: '#fff', padding: '0 12px', cursor: 'pointer', transition: 'all 0.3s' }}
                         onClick={() => {
                             setShowGuestModal(!showGuestModal);
                             if (!showGuestModal) setShowDatePicker(false);
@@ -316,6 +320,7 @@ export default function HotelsSearchForm(): React.ReactElement {
                             e.currentTarget.style.boxShadow = 'none';
                         }}
                     >
+                        <span className="ct-icon ct-mobile-only"><i className="fa fa-user"></i></span>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
                             <div style={{ fontSize: '13px', color: '#000000', fontWeight: 600 }}>
                                 {rooms} Room{rooms > 1 ? 's' : ''} • {adults} Adult{adults > 1 ? 's' : ''}
@@ -404,6 +409,7 @@ export default function HotelsSearchForm(): React.ReactElement {
             {/* Search Button */}
             <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '0px', marginTop: '6px' }}>
                 <button
+                    className="ct-search-btn"
                     onClick={handleHotelSearch}
                     style={{
                         background: '#0499ff',
@@ -456,6 +462,7 @@ export default function HotelsSearchForm(): React.ReactElement {
                     rooms,
                     adults,
                     children,
+                    infants,
                 }}
                 serviceType="hotel"
             />

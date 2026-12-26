@@ -186,10 +186,10 @@ export default function CalendarDateRangePicker({
     const nextMonth = new Date(currentMonth.getFullYear(), currentMonth.getMonth() + 1);
 
     return (
-        <div style={{ position: 'absolute', top: '100%', left: '50%', transform: 'translateX(-50%)', marginTop: '12px', background: '#fff', borderRadius: '12px', padding: '24px', boxShadow: '0 8px 32px rgba(0,0,0,.2)', zIndex: 9999, border: '1px solid #e0e0e0', minWidth: '520px' }}>
+        <div className="ct-calendar" style={{ position: 'absolute', top: '100%', left: '50%', transform: 'translateX(-50%)', marginTop: '12px', background: '#fff', borderRadius: '12px', padding: '24px', boxShadow: '0 8px 32px rgba(0,0,0,.2)', zIndex: 9999, border: '1px solid #e0e0e0', minWidth: '520px' }}>
 
             {/* Calendar months */}
-            <div style={{ display: 'flex', gap: '24px', marginBottom: '20px', justifyContent: 'space-between' }}>
+            <div className="ct-cal-months" style={{ display: 'flex', gap: '24px', marginBottom: '20px', justifyContent: 'space-between' }}>
                 {renderMonth(currentMonth)}
                 {renderMonth(nextMonth)}
             </div>

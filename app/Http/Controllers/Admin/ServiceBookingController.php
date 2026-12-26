@@ -115,7 +115,7 @@ class ServiceBookingController extends Controller
     /** Superadmin: every visa application agencies have sent to the admin. */
     public function agencyApplications(Request $request)
     {
-        abort_unless($this->applicationService->isSuperadmin(), 403);
+        abort_unless(VisaApplicationService::isAdminSide('view'), 403);
         $search = trim((string) $request->query('search', ''));
 
         return Inertia::render('Admin/ServiceBookings/Applications', [
@@ -139,7 +139,7 @@ class ServiceBookingController extends Controller
     /** Processing (superadmin): changes the application's status — In Process, Update Done, Approved… */
     public function updateApplicationStatus(Request $request, string $uid)
     {
-        abort_unless($this->applicationService->isSuperadmin(), 403);
+        abort_unless(VisaApplicationService::isAdminSide('edit'), 403);
         $validated = $request->validate([
             'status' => ['required', \Illuminate\Validation\Rule::in(array_keys(VisaApplicationService::STATUSES))],
             // Required for Rejected: the reason
@@ -185,9 +185,9 @@ class ServiceBookingController extends Controller
             'logs' => $this->applicationService->logs($application),
             // Upload Document: the requested documents and their files; the superadmin requests them
             'documents' => $this->documentService->forApplication($application),
-            'canRequestDocuments' => $this->applicationService->isSuperadmin(),
+            'canRequestDocuments' => VisaApplicationService::isAdminSide('edit'),
             // The "Form" and "Processing" tabs are for the superadmin only
-            'isSuperadmin' => $this->applicationService->isSuperadmin(),
+            'isSuperadmin' => VisaApplicationService::isAdminSide('edit'),
             // Processing: the statuses the superadmin can choose from
             'statuses' => VisaApplicationService::STATUSES,
             // B2B Invoice (superadmin → the agency): the invoice, or the superadmin's price to generate it
@@ -269,7 +269,7 @@ class ServiceBookingController extends Controller
     /** Final Document: the superadmin uploads the final documents, once the application is at "Final Document". */
     public function uploadFinalDocuments(Request $request, string $uid)
     {
-        abort_unless($this->applicationService->isSuperadmin(), 403);
+        abort_unless(VisaApplicationService::isAdminSide('edit'), 403);
         $application = $this->applicationService->findViewable($uid);
         // Open once the application is approved (or at "Final Document")
         if (! in_array($application->status, ['approved', 'final_document'], true)) {
@@ -301,7 +301,7 @@ class ServiceBookingController extends Controller
             return null;
         }
         $invoice = $b2b->forBooking($booking);
-        $isSuperadmin = $this->applicationService->isSuperadmin();
+        $isSuperadmin = VisaApplicationService::isAdminSide('edit');
 
         return [
             'invoice' => $invoice ? $b2b->summary($invoice, $this->invoiceService) : null,
@@ -315,7 +315,7 @@ class ServiceBookingController extends Controller
     /** B2B Invoice: the superadmin bills the agency for this application's booking (its own price). */
     public function generateB2bInvoice(string $uid)
     {
-        abort_unless($this->applicationService->isSuperadmin(), 403);
+        abort_unless(VisaApplicationService::isAdminSide('edit'), 403);
         $application = $this->applicationService->findViewable($uid);
         $invoice = app(\App\Services\B2bInvoiceService::class)->generate($application->booking);
 
@@ -325,7 +325,7 @@ class ServiceBookingController extends Controller
     /** Final Document: the superadmin removes one (and its copy in the client's Documents). */
     public function deleteFinalDocument(string $uid, int $document)
     {
-        abort_unless($this->applicationService->isSuperadmin(), 403);
+        abort_unless(VisaApplicationService::isAdminSide('edit'), 403);
         app(\App\Services\ApplicationFinalDocumentService::class)->delete($this->applicationService->findViewable($uid), $document);
 
         return back()->with('success', 'Final document removed.');

@@ -94,23 +94,24 @@ function LegDateField({ value, onChange, minDate }: { value: string; onChange: (
     }, []);
 
     return (
-        <div ref={ref} style={{ position: 'relative', width: '100%' }}>
+        <div ref={ref} className="ct-field" style={{ position: 'relative', width: '100%' }}>
             <label style={{ display: 'block', fontSize: '10px', color: '#000', marginBottom: '4px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
                 Depart <span style={{ color: '#dc3545' }}>*</span>
             </label>
             <div
+                className="ct-box"
                 onClick={() => setOpen(!open)}
                 style={{ display: 'flex', alignItems: 'center', height: '40px', border: `1px solid ${open ? '#0499ff' : '#ddd'}`, borderRadius: '6px', background: '#fff', cursor: 'pointer', padding: '0 12px', transition: 'all 0.3s' }}
                 onMouseEnter={(e) => (e.currentTarget.style.borderColor = '#0499ff')}
                 onMouseLeave={(e) => (e.currentTarget.style.borderColor = open ? '#0499ff' : '#ddd')}
             >
-                <i className="fa fa-calendar" style={{ fontSize: '13px', color: '#999', marginRight: '8px' }}></i>
+                <i className="fa fa-calendar ct-icon" style={{ fontSize: '13px', color: '#999', marginRight: '8px' }}></i>
                 <span style={{ flex: 1, fontSize: '12px', fontWeight: 600, color: value ? '#333' : '#999' }}>{value ? fmtDate(value) : 'Departure'}</span>
                 <i className="fa fa-chevron-down" style={{ fontSize: '11px', color: '#999' }}></i>
             </div>
             {open && (
                 // Kept inside the form's right edge (the calendar is centred on this box)
-                <div style={{ position: 'absolute', top: '100%', right: 0, width: '520px', maxWidth: '92vw', height: 0 }}>
+                <div className="ct-cal-wrap" style={{ position: 'absolute', top: '100%', right: 0, width: '520px', maxWidth: '92vw', height: 0 }}>
                     <CalendarDateRangePicker
                         departureDate={value}
                         returnDate=""
@@ -152,6 +153,7 @@ export default function FlightSearchForm({
     const [returnDate, setReturnDate] = useState('');
     const [showBookingModal, setShowBookingModal] = useState(false);
     const [isFlexibleDates, setIsFlexibleDates] = useState(false);
+    const [directOnly, setDirectOnly] = useState(false);
     const [countries, setCountries] = useState<LocCountry[]>([]);
     const [loadingCountries, setLoadingCountries] = useState(true);
     // Multi city flights (2 to 6)
@@ -359,6 +361,7 @@ export default function FlightSearchForm({
                                 {i >= MIN_LEGS && (
                                     <button
                                         type="button"
+                                        className="ct-auto-w"
                                         onClick={() => removeLeg(i)}
                                         style={{ background: 'none', border: 'none', color: '#dc3545', fontSize: '12px', fontWeight: 600, cursor: 'pointer', padding: 0, display: 'flex', alignItems: 'center', gap: '5px', textTransform: 'uppercase', letterSpacing: '0.4px' }}
                                     >
@@ -366,7 +369,7 @@ export default function FlightSearchForm({
                                     </button>
                                 )}
                             </div>
-                            <div className="flight-multicity-leg" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '12px', alignItems: 'flex-start' }}>
+                            <div className="flight-multicity-leg ct-row ct-pair" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '12px', alignItems: 'flex-start' }}>
                                 <AirportLocationPicker title="From" countries={countries} value={leg.from} onChange={(v) => setLeg(i, { from: v })} />
                                 <AirportLocationPicker title="To" countries={countries} value={leg.to} onChange={(v) => setLeg(i, { to: v })} />
                                 <LegDateField value={leg.date} minDate={legMinDate(legs, i)} onChange={(d) => setLeg(i, { date: d })} />
@@ -392,14 +395,14 @@ export default function FlightSearchForm({
 
             {/* Row 1: From, Swap, To — each Country → State → Airport */}
             {!isMulti && (
-            <div className="flight-search-row1" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '50px', marginBottom: '20px', alignItems: 'flex-start', position: 'relative' }}>
+            <div className="flight-search-row1 ct-row ct-pair" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '50px', marginBottom: '20px', alignItems: 'flex-start', position: 'relative' }}>
                 <AirportLocationPicker title="From" countries={countries} loadingCountries={loadingCountries} value={fromLoc} onChange={setFromLoc} />
                 <AirportLocationPicker title="To" countries={countries} loadingCountries={loadingCountries} value={toLoc} onChange={setToLoc} />
 
                 {/* SWAP BUTTON - between the two */}
                 <button
                     type="button"
-                    className="flying-from-swap"
+                    className="flying-from-swap ct-swap"
                     title="Swap From and To"
                     onClick={() => { const from = fromLoc; setFromLoc(toLoc); setToLoc(from); }}
                     style={{ position: 'absolute', top: 'calc(50% + 9px)', left: '50%', transform: 'translateX(-50%) translateY(-50%)', background: '#fff', border: '1px solid #ddd', borderRadius: '50%', cursor: 'pointer', fontSize: '15px', color: '#0499ff', transition: 'all 0.3s ease', display: 'flex', alignItems: 'center', justifyContent: 'center', height: '34px', width: '34px', zIndex: 15, boxShadow: '0 2px 8px rgba(0,0,0,0.08)' }}
@@ -410,11 +413,12 @@ export default function FlightSearchForm({
             )}
 
             {/* Row 2: Date(s) and Travellers (multi city: each flight has its own date) */}
-            <div className="flight-search-row2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '50px', marginBottom: '16px', alignItems: 'flex-start', marginTop: '8px' }}>
+            <div className="flight-search-row2 ct-row" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '50px', marginBottom: '16px', alignItems: 'flex-start', marginTop: '8px' }}>
                 {/* Combined Date Range Picker */}
-                <div ref={calendarRef} style={{ width: '100%', position: 'relative', ...(isMulti ? { display: 'none' } : {}) }}>
+                <div ref={calendarRef} className="ct-field" style={{ width: '100%', position: 'relative', ...(isMulti ? { display: 'none' } : {}) }}>
                     <label style={{ display: 'block', fontSize: '10px', color: '#000000', marginBottom: '4px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>DATES</label>
                     <div
+                        className="ct-box"
                         onClick={() => {
                             setShowDateRangePicker(!showDateRangePicker);
                             if (!showDateRangePicker) setShowTravellerModal(false);
@@ -430,7 +434,7 @@ export default function FlightSearchForm({
                         }}
                     >
                         {/* Calendar Icon */}
-                        <div style={{ fontSize: '13px', color: '#999', marginRight: '8px', display: 'flex', alignItems: 'center' }}>
+                        <div className="ct-icon" style={{ fontSize: '13px', color: '#999', marginRight: '8px', display: 'flex', alignItems: 'center' }}>
                             <i className="fa fa-calendar"></i>
                         </div>
 
@@ -478,9 +482,10 @@ export default function FlightSearchForm({
                 </div>
 
                 {/* Travellers & Class */}
-                <div ref={travellerRef} style={{ position: 'relative', width: '100%' }}>
+                <div ref={travellerRef} className="ct-field" style={{ position: 'relative', width: '100%' }}>
                     <label style={{ display: 'block', fontSize: '10px', color: '#000000', marginBottom: '4px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>TRAVELERS</label>
                     <div
+                        className="ct-box"
                         onClick={() => {
                             setShowTravellerModal(!showTravellerModal);
                             if (!showTravellerModal) setShowDateRangePicker(false);
@@ -495,6 +500,7 @@ export default function FlightSearchForm({
                             e.currentTarget.style.boxShadow = 'none';
                         }}
                     >
+                        <span className="ct-icon ct-mobile-only"><i className="fa fa-user"></i></span>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
                             <div style={{ fontSize: '12px', color: '#333', fontWeight: 600 }}>
                                 {adults > 0 ? `${adults} Adult${adults > 1 ? 's' : ''}` : '0 Adults'} • {selectedClass}
@@ -623,24 +629,38 @@ export default function FlightSearchForm({
                 </div>
             </div>
 
-            {/* Flexible Dates Checkbox */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '16px', marginTop: '12px' }}>
-                <input
-                    type="checkbox"
-                    id="flexible-dates"
-                    checked={isFlexibleDates}
-                    onChange={(e) => setIsFlexibleDates(e.target.checked)}
-                    style={{ width: '18px', height: '18px', cursor: 'pointer', accentColor: '#0499ff' }}
-                />
-                <label htmlFor="flexible-dates" style={{ fontSize: '14px', color: '#333', fontWeight: 500, cursor: 'pointer', margin: 0 }}>
-                    I'm flexible with dates ±3 days
-                </label>
+            {/* Flexible Dates + Direct flights only */}
+            <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: '28px', rowGap: '10px', marginBottom: '16px', marginTop: '12px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <input
+                        type="checkbox"
+                        id="flexible-dates"
+                        checked={isFlexibleDates}
+                        onChange={(e) => setIsFlexibleDates(e.target.checked)}
+                        style={{ width: '18px', height: '18px', cursor: 'pointer', accentColor: '#0499ff' }}
+                    />
+                    <label htmlFor="flexible-dates" style={{ fontSize: '14px', color: '#333', fontWeight: 500, cursor: 'pointer', margin: 0 }}>
+                        I'm flexible with dates ±3 days
+                    </label>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <input
+                        type="checkbox"
+                        id="direct-only"
+                        checked={directOnly}
+                        onChange={(e) => setDirectOnly(e.target.checked)}
+                        style={{ width: '18px', height: '18px', cursor: 'pointer', accentColor: '#0499ff' }}
+                    />
+                    <label htmlFor="direct-only" style={{ fontSize: '14px', color: '#333', fontWeight: 500, cursor: 'pointer', margin: 0 }}>
+                        Direct flights only
+                    </label>
+                </div>
             </div>
 
             {/* Search Button */}
             <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '0px', marginTop: '6px' }}>
                 <button
-                    className="search-flights-btn"
+                    className="search-flights-btn ct-search-btn"
                     onClick={handleFlightSearch}
                     style={{
                         background: '#0499ff',
@@ -699,7 +719,8 @@ export default function FlightSearchForm({
                     selectedClass,
                     class: selectedClass,
                     tripType,
-                    isFlexibleDates
+                    isFlexibleDates,
+                    directOnly
                 } : {
                     fromCity,
                     toCity,
@@ -718,7 +739,8 @@ export default function FlightSearchForm({
                     return: returnDate,
                     class: selectedClass,
                     tripType,
-                    isFlexibleDates
+                    isFlexibleDates,
+                    directOnly
                 }}
                 serviceType="flight"
             />

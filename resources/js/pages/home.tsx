@@ -11,6 +11,7 @@ import HotelsSearchForm from '@/components/HotelsSearchForm';
 import VisasSearchForm from '@/components/VisasSearchForm';
 import PackageSearchForm from '@/components/PackageSearchForm';
 import AirportTransportForm from '@/components/AirportTransportForm';
+import { SEARCH_FORM_STYLES } from '@/components/search/searchFormStyles';
 import ImageWithFallback from '@/components/ImageWithFallback';
 import ContactForm from '@/components/ContactForm';
 import SpecialOffers from '@/components/SpecialOffers';
@@ -303,6 +304,7 @@ export default function Home({ isreviewEnabled, documents: propsDocuments, featu
                 </div>
             )}
 
+            <style>{SEARCH_FORM_STYLES}</style>
             <style>{`
                 @keyframes heroSpin {
                     to { transform: rotate(360deg); }
@@ -561,9 +563,9 @@ export default function Home({ isreviewEnabled, documents: propsDocuments, featu
                         margin: 0 !important;
                         line-height: 1 !important;
                     }
-                    /* Hide Flying From arrow on mobile */
-                    .flying-from-swap {
-                        display: none !important;
+                    /* Search form boxes: see SEARCH_FORM_STYLES */
+                    .form-content-animate {
+                        padding: 16px 14px 18px !important;
                     }
                     /* Search Flights button mobile */
                     .search-flights-btn {

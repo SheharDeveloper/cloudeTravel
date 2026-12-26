@@ -103,6 +103,7 @@ export default function BookingModal({ isOpen, onClose, onSuccess, searchDetails
                                 infants: searchDetails.infants,
                                 selectedClass: searchDetails.selectedClass,
                                 isFlexibleDates: searchDetails.isFlexibleDates,
+                                directOnly: !!searchDetails.directOnly,
                                 // Multi city: every flight (airports with country / state, and date)
                                 ...(searchDetails.tripType === 'multicity' && Array.isArray(searchDetails.legs) ? { legs: searchDetails.legs } : {}),
                             }
@@ -118,6 +119,7 @@ export default function BookingModal({ isOpen, onClose, onSuccess, searchDetails
                                 rooms: searchDetails.rooms,
                                 adults: searchDetails.adults,
                                 children: searchDetails.children,
+                                infants: searchDetails.infants ?? 0,
                             }
                         };
                     case 'visa':
@@ -142,6 +144,7 @@ export default function BookingModal({ isOpen, onClose, onSuccess, searchDetails
                                 nights: searchDetails.nights,
                                 adults: searchDetails.adults,
                                 children: searchDetails.children,
+                                infants: searchDetails.infants ?? 0,
                                 rooms: searchDetails.rooms,
                                 flexibleDays: searchDetails.flexibleDays,
                             }
@@ -252,7 +255,7 @@ export default function BookingModal({ isOpen, onClose, onSuccess, searchDetails
                                                 <strong style={{ color: '#000' }}>{leg[`${side}AirportCode`]}</strong>{' '}
                                                 <span style={{ color: '#333' }}>{leg[`${side}AirportCity`] || leg[`${side}Airport`]}</span>
                                                 <span style={{ display: 'block', fontSize: '11px', color: '#888', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                                    {[leg[`${side}Airport`], leg[`${side}State`], leg[`${side}Country`]].filter(Boolean).join(', ')}
+                                                    {[leg[`${side}Airport`], leg[`${side}Country`]].filter(Boolean).join(', ')}
                                                 </span>
                                             </span>
                                         </Fragment>
@@ -274,8 +277,6 @@ export default function BookingModal({ isOpen, onClose, onSuccess, searchDetails
                                     </p>
                                     {[
                                         ['Country', searchDetails[`${side}Country`]],
-                                        ['State', searchDetails[`${side}State`]],
-                                        ['City', searchDetails[`${side}AirportCity`]],
                                         ['Airport', searchDetails[`${side}AirportCode`] ? `${searchDetails[`${side}Airport`]} (${searchDetails[`${side}AirportCode`]})` : ''],
                                     ].filter(([, v]) => v).map(([label, v]) => (
                                         <div key={label} style={{ display: 'flex', gap: '8px', fontSize: '13px', marginBottom: '4px' }}>
@@ -324,6 +325,7 @@ export default function BookingModal({ isOpen, onClose, onSuccess, searchDetails
                                 <p style={{ fontSize: '13px', color: '#000000', margin: 0, fontWeight: 500 }}>
                                     {searchDetails.adults} Adult{searchDetails.adults !== 1 ? 's' : ''}
                                     {(searchDetails.children ?? 0) > 0 && `, ${searchDetails.children} Child${searchDetails.children !== 1 ? 'ren' : ''}`}
+                                    {(searchDetails.infants ?? 0) > 0 && `, ${searchDetails.infants} Infant${searchDetails.infants !== 1 ? 's' : ''}`}
                                 </p>
                             </div>
                         )}
@@ -337,6 +339,12 @@ export default function BookingModal({ isOpen, onClose, onSuccess, searchDetails
                             <div>
                                 <p style={{ fontSize: '11px', color: '#666', margin: '0 0 4px 0', fontWeight: 600 }}>Flexibility</p>
                                 <p style={{ fontSize: '13px', color: '#000000', margin: 0, fontWeight: 500 }}>±3 days</p>
+                            </div>
+                        )}
+                        {searchDetails.directOnly && (
+                            <div>
+                                <p style={{ fontSize: '11px', color: '#666', margin: '0 0 4px 0', fontWeight: 600 }}>Stops</p>
+                                <p style={{ fontSize: '13px', color: '#000000', margin: 0, fontWeight: 500 }}>Direct flights only</p>
                             </div>
                         )}
                     </div>
@@ -390,6 +398,7 @@ export default function BookingModal({ isOpen, onClose, onSuccess, searchDetails
                                 <p style={{ fontSize: '13px', color: '#000000', margin: 0, fontWeight: 500 }}>
                                     {searchDetails.adults} Adult{searchDetails.adults !== 1 ? 's' : ''}
                                     {(searchDetails.children ?? 0) > 0 && `, ${searchDetails.children} Child${searchDetails.children !== 1 ? 'ren' : ''}`}
+                                    {(searchDetails.infants ?? 0) > 0 && `, ${searchDetails.infants} Infant${searchDetails.infants !== 1 ? 's' : ''}`}
                                 </p>
                             </div>
                         )}
@@ -450,6 +459,7 @@ export default function BookingModal({ isOpen, onClose, onSuccess, searchDetails
                                 <p style={{ fontSize: '13px', color: '#000000', margin: 0, fontWeight: 500 }}>
                                     {searchDetails.adults} Adult{searchDetails.adults !== 1 ? 's' : ''}
                                     {(searchDetails.children ?? 0) > 0 && `, ${searchDetails.children} Child${searchDetails.children !== 1 ? 'ren' : ''}`}
+                                    {(searchDetails.infants ?? 0) > 0 && `, ${searchDetails.infants} Infant${searchDetails.infants !== 1 ? 's' : ''}`}
                                 </p>
                             </div>
                         )}

@@ -1,5 +1,6 @@
 ﻿import { Head } from '@inertiajs/react';
 import VisasSearchForm from '@/components/VisasSearchForm';
+import { SEARCH_FORM_STYLES } from '@/components/search/searchFormStyles';
 
 interface VisaData {
     id: number;
@@ -27,6 +28,7 @@ export default function VisaDetail({ visa }: { visa: VisaData }) {
         <>
             <Head title={`${visa.name} Visa - CloudTravel`} />
 
+            <style>{SEARCH_FORM_STYLES}</style>
             <style>{`
                 * { box-sizing: border-box; }
                 @media (max-width: 768px) {

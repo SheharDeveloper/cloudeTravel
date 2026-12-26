@@ -49,11 +49,11 @@ interface BookingNote {
     updated_at: string;
 }
 
-/** A flight's From / To: the airport, then its city, state and country (older bookings: what was saved) */
+/** A flight's From / To: the airport, then its country (older bookings: what was saved) */
 function FlightSide({ data, side, fallback }: { data: any; side: 'from' | 'to'; fallback?: string }) {
     const code = data?.[`${side}AirportCode`];
     if (!code) return <>{data?.[side] || data?.[`${side}City`] || fallback || 'N/A'}</>;
-    const place = [data?.[`${side}AirportCity`], data?.[`${side}State`], data?.[`${side}Country`]].filter(Boolean).join(', ');
+    const place = data?.[`${side}Country`] || '';
 
     return (
         <>
@@ -541,6 +541,12 @@ export default function BookingShow() {
                                                     <p className="fw-semibold">±3 days</p>
                                                 </div>
                                             )}
+                                            {booking.flight_data?.directOnly && (
+                                                <div className="col-md-6 mb-3">
+                                                    <label className="text-muted small">Stops</label>
+                                                    <p className="fw-semibold">Direct flights only</p>
+                                                </div>
+                                            )}
                                         </div>
                                     )}
 
@@ -573,6 +579,10 @@ export default function BookingShow() {
                                             <div className="col-md-6 mb-3">
                                                 <label className="text-muted small">Children</label>
                                                 <p className="fw-semibold">{booking.hotel_data?.children || 0}</p>
+                                            </div>
+                                            <div className="col-md-6 mb-3">
+                                                <label className="text-muted small">Infants</label>
+                                                <p className="fw-semibold">{booking.hotel_data?.infants || 0}</p>
                                             </div>
                                         </div>
                                     )}
@@ -639,6 +649,10 @@ export default function BookingShow() {
                                             <div className="col-md-6 mb-3">
                                                 <label className="text-muted small">Children</label>
                                                 <p className="fw-semibold">{booking.package_data?.children || 0}</p>
+                                            </div>
+                                            <div className="col-md-6 mb-3">
+                                                <label className="text-muted small">Infants</label>
+                                                <p className="fw-semibold">{booking.package_data?.infants || 0}</p>
                                             </div>
                                             {booking.package_data?.flexibleDays && booking.package_data.flexibleDays > 0 && (
                                                 <div className="col-md-6 mb-3">
@@ -932,6 +946,12 @@ export default function BookingShow() {
                                                                 <td>±3 days</td>
                                                             </tr>
                                                         )}
+                                                        {booking.flight_data?.directOnly && (
+                                                            <tr>
+                                                                <td className="fw-semibold text-muted">Stops</td>
+                                                                <td>Direct flights only</td>
+                                                            </tr>
+                                                        )}
                                                     </>
                                                 )}
                                                 {(booking.type === 'hotel' || booking.service === 'hotel') && (
@@ -963,6 +983,10 @@ export default function BookingShow() {
                                                         <tr>
                                                             <td className="fw-semibold text-muted">Children</td>
                                                             <td>{booking.hotel_data?.children || 0}</td>
+                                                        </tr>
+                                                        <tr>
+                                                            <td className="fw-semibold text-muted">Infants</td>
+                                                            <td>{booking.hotel_data?.infants || 0}</td>
                                                         </tr>
                                                     </>
                                                 )}
@@ -1027,6 +1051,10 @@ export default function BookingShow() {
                                                         <tr>
                                                             <td className="fw-semibold text-muted">Children</td>
                                                             <td>{booking.package_data?.children || 0}</td>
+                                                        </tr>
+                                                        <tr>
+                                                            <td className="fw-semibold text-muted">Infants</td>
+                                                            <td>{booking.package_data?.infants || 0}</td>
                                                         </tr>
                                                         {booking.package_data?.flexibleDays && booking.package_data.flexibleDays > 0 && (
                                                             <tr>

@@ -10,7 +10,8 @@ class ReviewApplicationDocumentRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return (bool) $this->user('web')?->hasRole('superadmin');
+        // The superadmin, or its staff with "visa.edit"
+        return \App\Services\VisaApplicationService::isAdminSide('edit');
     }
 
     public function rules(): array

@@ -46,7 +46,8 @@ class BookingMessageService
     public function findForAdmin(string $uid): ServiceBooking
     {
         $owner = $this->contactInfoService->currentOwner();
-        $isSuperadmin = (bool) Auth::guard('web')->user()?->hasRole('superadmin');
+        // The superadmin, or its staff with "visa.view": agencies' bookings too
+        $isSuperadmin = VisaApplicationService::isAdminSide('view');
 
         return ServiceBooking::where('uid', $uid)
             ->where(function ($q) use ($owner, $isSuperadmin) {

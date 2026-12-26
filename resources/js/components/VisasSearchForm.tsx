@@ -100,14 +100,15 @@ export default function VisasSearchForm({ prefilledVisaType = '', disableVisaTyp
     return (
         <div>
             {/* Row 1: Destination Country, Passport Country, Visa Type - 3 columns */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '16px', marginBottom: '14px', alignItems: 'flex-start', position: 'relative' }}>
+            <div className="ct-row" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '16px', marginBottom: '14px', alignItems: 'flex-start', position: 'relative' }}>
                 {/* Destination Country */}
-                <div ref={destinationRef} style={{ position: 'relative', width: '100%', margin: 0, padding: 0 }}>
+                <div ref={destinationRef} className="ct-field" style={{ position: 'relative', width: '100%', margin: 0, padding: 0 }}>
                     <label style={{ display: 'block', fontSize: '11px', color: '#000000', marginBottom: '8px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>DESTINATION</label>
-                    <div style={{ position: 'absolute', left: '16px', top: 'calc(50% + 14px)', transform: 'translateY(-50%)', fontSize: '18px', color: '#000000', pointerEvents: 'none', zIndex: 5 }}>
+                    <div className="ct-icon" style={{ position: 'absolute', left: '16px', top: 'calc(50% + 14px)', transform: 'translateY(-50%)', fontSize: '18px', color: '#000000', pointerEvents: 'none', zIndex: 5 }}>
                         <i className="fa fa-globe"></i>
                     </div>
                     <input
+                        className="ct-box"
                         type="text"
                         placeholder="Search destination..."
                         value={destinationCountry ? `${countries.find((c: any) => c.code === destinationCountry)?.code} - ${countries.find((c: any) => c.code === destinationCountry)?.name}` : destinationSearch}
@@ -153,12 +154,13 @@ export default function VisasSearchForm({ prefilledVisaType = '', disableVisaTyp
                 </div>
 
                 {/* Passport Country */}
-                <div ref={passportRef} style={{ position: 'relative', width: '100%', margin: 0, padding: 0 }}>
+                <div ref={passportRef} className="ct-field" style={{ position: 'relative', width: '100%', margin: 0, padding: 0 }}>
                     <label style={{ display: 'block', fontSize: '11px', color: '#000000', marginBottom: '8px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>PASSPORT</label>
-                    <div style={{ position: 'absolute', left: '16px', top: 'calc(50% + 14px)', transform: 'translateY(-50%)', fontSize: '18px', color: '#000000', pointerEvents: 'none', zIndex: 5 }}>
+                    <div className="ct-icon" style={{ position: 'absolute', left: '16px', top: 'calc(50% + 14px)', transform: 'translateY(-50%)', fontSize: '18px', color: '#000000', pointerEvents: 'none', zIndex: 5 }}>
                         <i className="fa fa-passport"></i>
                     </div>
                     <input
+                        className="ct-box"
                         type="text"
                         placeholder="Search passport country..."
                         value={passportCountry ? `${countries.find((c: any) => c.code === passportCountry)?.code} - ${countries.find((c: any) => c.code === passportCountry)?.name}` : passportSearch}
@@ -204,12 +206,13 @@ export default function VisasSearchForm({ prefilledVisaType = '', disableVisaTyp
                 </div>
 
                 {/* Visa Type - Searchable Dropdown */}
-                <div ref={visaRef} style={{ width: '100%', position: 'relative' }}>
+                <div ref={visaRef} className="ct-field" style={{ width: '100%', position: 'relative' }}>
                     <label style={{ display: 'block', fontSize: '11px', color: '#000000', marginBottom: '8px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>VISA TYPE</label>
-                    <div style={{ position: 'absolute', left: '16px', top: 'calc(50% + 14px)', transform: 'translateY(-50%)', fontSize: '16px', color: '#000000', pointerEvents: 'none', zIndex: 5 }}>
+                    <div className="ct-icon" style={{ position: 'absolute', left: '16px', top: 'calc(50% + 14px)', transform: 'translateY(-50%)', fontSize: '16px', color: '#000000', pointerEvents: 'none', zIndex: 5 }}>
                         <i className="fa fa-passport"></i>
                     </div>
                     <input
+                        className="ct-box"
                         type="text"
                         placeholder="Select /Search Visa Type"
                         value={visaType ? visaTypesList.find(v => v.name === visaType)?.name || visaSearch : visaSearch}
@@ -268,15 +271,16 @@ export default function VisasSearchForm({ prefilledVisaType = '', disableVisaTyp
             </div>
 
             {/* Row 2: Travel Date and Number of Travelers - 2 columns */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '16px', alignItems: 'flex-start' }}>
+            <div className="ct-row" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '16px', alignItems: 'flex-start' }}>
                 {/* Travel Date */}
-                <div style={{ width: '100%', position: 'relative' }}>
+                <div className="ct-field" style={{ width: '100%', position: 'relative' }}>
                     <label style={{ display: 'block', fontSize: '11px', color: '#000000', marginBottom: '8px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>DATES</label>
                     <div style={{ position: 'relative' }}>
-                        <div style={{ position: 'absolute', left: '16px', top: '50%', transform: 'translateY(-50%)', fontSize: '16px', color: '#000000', pointerEvents: 'none', zIndex: 5 }}>
+                        <div className="ct-icon" style={{ position: 'absolute', left: '16px', top: '50%', transform: 'translateY(-50%)', fontSize: '16px', color: '#000000', pointerEvents: 'none', zIndex: 5 }}>
                             <i className="fa fa-calendar"></i>
                         </div>
                         <input
+                            className="ct-box"
                             type="date"
                             value={travelDate}
                             onChange={(e) => setTravelDate(e.target.value)}
@@ -292,9 +296,11 @@ export default function VisasSearchForm({ prefilledVisaType = '', disableVisaTyp
                         />
                     </div>
                 </div>
-                <div style={{ width: '100%', position: 'relative' }}>
+                <div className="ct-field" style={{ width: '100%', position: 'relative' }}>
                     <label style={{ display: 'block', fontSize: '11px', color: '#000000', marginBottom: '8px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>TRAVELERS</label>
+                    <span className="ct-icon ct-mobile-only"><i className="fa fa-users"></i></span>
                     <select
+                        className="ct-box"
                         value={numberOfTravelers}
                         onChange={(e) => setNumberOfTravelers(parseInt(e.target.value))}
                         style={{ width: '100%', padding: '8px 12px', border: '1px solid #ddd', borderRadius: '6px', fontSize: '13px', height: '40px', boxSizing: 'border-box', cursor: 'pointer', fontWeight: 500, transition: 'all 0.3s' }}
@@ -317,6 +323,7 @@ export default function VisasSearchForm({ prefilledVisaType = '', disableVisaTyp
             {/* Search Button */}
             <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '0px', marginTop: '6px' }}>
                 <button
+                    className="ct-search-btn"
                     onClick={handleVisaSearch}
                     style={{
                         background: '#0499ff',

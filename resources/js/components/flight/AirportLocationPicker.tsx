@@ -57,7 +57,7 @@ function SearchSelect<T>({ label, icon, placeholder, items, value, itemKey, item
     }, [items, query, itemLabel]);
 
     return (
-        <div ref={ref} style={{ position: 'relative', width: '100%' }}>
+        <div ref={ref} className="ct-field" style={{ position: 'relative', width: '100%' }}>
             <label style={smallLabel}>{label}</label>
             <div style={{ position: 'relative' }}>
                 <span style={{ position: 'absolute', left: '11px', top: '50%', transform: 'translateY(-50%)', fontSize: '13px', color: '#999', pointerEvents: 'none', display: 'flex' }}>
@@ -150,14 +150,14 @@ function AirportSearchBox({ label, value, onPick }: { label: string; value: Airp
 
     // Same box as the theme's other fields (Dates, Travelers): border, rounded, 40px
     const icon = (
-        <span style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', fontSize: '13px', color: '#999', pointerEvents: 'none', display: 'flex', zIndex: 1 }}>
+        <span className="ct-icon" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', fontSize: '13px', color: '#999', pointerEvents: 'none', display: 'flex', zIndex: 1 }}>
             <i className="fa fa-plane"></i>
         </span>
     );
     const chevron = <i className="fa fa-chevron-down" style={{ position: 'absolute', right: '12px', top: '50%', transform: 'translateY(-50%)', fontSize: '11px', color: '#999', pointerEvents: 'none' }}></i>;
 
     return (
-        <div ref={ref} style={{ position: 'relative', width: '100%' }}>
+        <div ref={ref} className="ct-field" style={{ position: 'relative', width: '100%' }}>
             <label style={smallLabel}>{label}</label>
             <div style={{ position: 'relative' }}>
                 {icon}
@@ -165,6 +165,7 @@ function AirportSearchBox({ label, value, onPick }: { label: string; value: Airp
                     <input
                         autoFocus
                         type="text"
+                        className="ct-box"
                         placeholder={value ? `${value.iata} – ${value.city || value.name}` : 'City, airport or code (e.g. DEL)'}
                         value={query}
                         onChange={(e) => type(e.target.value)}
@@ -181,6 +182,7 @@ function AirportSearchBox({ label, value, onPick }: { label: string; value: Airp
                 ) : (
                     <button
                         type="button"
+                        className="ct-box"
                         onClick={openSearch}
                         title={value ? airportLabel(value) : 'Choose airport'}
                         style={{ ...inputStyle, display: 'flex', alignItems: 'center', gap: '8px', textAlign: 'left', cursor: 'pointer', overflow: 'hidden' }}

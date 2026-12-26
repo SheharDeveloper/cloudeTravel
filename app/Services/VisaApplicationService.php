@@ -43,13 +43,13 @@ class VisaApplicationService
             ->firstOrFail();
     }
 
-    /** The owner's own application, or — for the superadmin — any application an agency sent to the admin. */
+    /** The owner's own application, or — for the superadmin side — any application an agency sent to the admin. */
     public function findViewable(string $uid): BookingApplication
     {
         return BookingApplication::where('uid', $uid)
             ->where(function (Builder $q) {
                 $q->whereHas('booking', fn ($b) => $b->whereIn('id', $this->ownedBookings()->select('id')));
-                if ($this->isSuperadmin()) {
+                if (self::isAdminSide()) {
                     $q->orWhereNotNull('sent_to_admin_at');
                 }
             })
@@ -72,6 +72,22 @@ class VisaApplicationService
     public function isSuperadmin(): bool
     {
         return (bool) Auth::guard('web')->user()?->hasRole('superadmin');
+    }
+
+    /**
+     * The superadmin side working on the applications agencies send: the
+     * superadmin, or its staff with the visa permission — "view" to open
+     * the list and the applications, "edit" to process them (status,
+     * documents, final documents, B2B invoice). Agency users never.
+     */
+    public static function isAdminSide(string $action = 'view'): bool
+    {
+        if (Auth::guard('agency')->check()) {
+            return false;
+        }
+        $user = Auth::guard('web')->user();
+
+        return (bool) $user && ($user->hasRole('superadmin') || $user->can("visa.{$action}"));
     }
 
     // ─── Send to Admin ───────────────────────────────────────────────────────
@@ -119,7 +135,7 @@ class VisaApplicationService
     public function saveForm(BookingApplication $application, array $answers, bool $submit, ?object $actor, ?string $role = null): ApplicationForm
     {
         // The client portal passes its own role; otherwise the agency or the admin
-        $role ??= $this->isOwner($application) && ! $this->isSuperadmin()
+        $role ??= $this->isOwner($application) && ! self::isAdminSide()
             ? ApplicationFormLog::ROLE_AGENCY
             : ApplicationFormLog::ROLE_ADMIN;
 

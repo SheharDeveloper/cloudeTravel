@@ -130,14 +130,15 @@ export default function PackageSearchForm({ onCountrySelect }: PackageSearchForm
     return (
         <div>
             {/* Row 1: Country, City, and Airport - 3 columns */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '16px', marginBottom: '16px', alignItems: 'flex-start' }}>
+            <div className="ct-row" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '16px', marginBottom: '16px', alignItems: 'flex-start' }}>
                 {/* Country Selector - Searchable */}
-                <div ref={countryRef} style={{ position: 'relative', width: '100%' }}>
+                <div ref={countryRef} className="ct-field" style={{ position: 'relative', width: '100%' }}>
                     <label style={{ display: 'block', fontSize: '11px', color: '#000000', marginBottom: '8px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Where</label>
-                    <div style={{ position: 'absolute', left: '16px', top: 'calc(50% + 14px)', transform: 'translateY(-50%)', fontSize: '16px', color: '#000000', pointerEvents: 'none', zIndex: 5 }}>
+                    <div className="ct-icon" style={{ position: 'absolute', left: '16px', top: 'calc(50% + 14px)', transform: 'translateY(-50%)', fontSize: '16px', color: '#000000', pointerEvents: 'none', zIndex: 5 }}>
                         <i className="fa fa-globe"></i>
                     </div>
                     <input
+                        className="ct-box"
                         type="text"
                         placeholder="Search country..."
                         value={countrySearch || selectedCountryName}
@@ -186,12 +187,13 @@ export default function PackageSearchForm({ onCountrySelect }: PackageSearchForm
                 </div>
 
                 {/* City Input - Fillable Text Field */}
-                <div style={{ position: 'relative', width: '100%' }}>
+                <div className="ct-field" style={{ position: 'relative', width: '100%' }}>
                     <label style={{ display: 'block', fontSize: '11px', color: '#000000', marginBottom: '8px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>City</label>
-                    <div style={{ position: 'absolute', left: '16px', top: 'calc(50% + 14px)', transform: 'translateY(-50%)', fontSize: '16px', color: '#000000', pointerEvents: 'none', zIndex: 5 }}>
+                    <div className="ct-icon" style={{ position: 'absolute', left: '16px', top: 'calc(50% + 14px)', transform: 'translateY(-50%)', fontSize: '16px', color: '#000000', pointerEvents: 'none', zIndex: 5 }}>
                         <i className="fa fa-building"></i>
                     </div>
                     <input
+                        className="ct-box"
                         type="text"
                         placeholder="Enter city name..."
                         value={selectedCity}
@@ -209,12 +211,13 @@ export default function PackageSearchForm({ onCountrySelect }: PackageSearchForm
                 </div>
 
                 {/* Airport Selector */}
-                <div ref={airportRef} style={{ position: 'relative', width: '100%' }}>
+                <div ref={airportRef} className="ct-field" style={{ position: 'relative', width: '100%' }}>
                     <label style={{ display: 'block', fontSize: '11px', color: '#000000', marginBottom: '8px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Airport</label>
-                    <div style={{ position: 'absolute', left: '16px', top: 'calc(50% + 14px)', transform: 'translateY(-50%)', fontSize: '16px', color: '#000000', pointerEvents: 'none', zIndex: 5 }}>
+                    <div className="ct-icon" style={{ position: 'absolute', left: '16px', top: 'calc(50% + 14px)', transform: 'translateY(-50%)', fontSize: '16px', color: '#000000', pointerEvents: 'none', zIndex: 5 }}>
                         <i className="fa fa-plane"></i>
                     </div>
                     <input
+                        className="ct-box"
                         type="text"
                         placeholder="Search airport..."
                         value={airportSearch || (selectedAirport ? airportList.find((a: any) => a.code === selectedAirport)?.code + ' - ' + airportList.find((a: any) => a.code === selectedAirport)?.name || '' : '')}
@@ -257,11 +260,12 @@ export default function PackageSearchForm({ onCountrySelect }: PackageSearchForm
             </div>
 
             {/* ROW 2: Check-in Date, Nights, Guests - 3 columns */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '16px', marginBottom: '16px', alignItems: 'flex-start' }}>
+            <div className="ct-row" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '16px', marginBottom: '16px', alignItems: 'flex-start' }}>
                 {/* Check-in Date */}
-                <div ref={calendarRef} style={{ position: 'relative', width: '100%' }}>
+                <div ref={calendarRef} className="ct-field" style={{ position: 'relative', width: '100%' }}>
                     <label style={{ display: 'block', fontSize: '10px', color: '#666', marginBottom: '4px', fontWeight: 600 }}>Check-in Date</label>
                     <div
+                        className="ct-box"
                         onClick={() => {
                             setShowCheckInCalendar(!showCheckInCalendar);
                             setShowNightsDropdown(false);
@@ -270,7 +274,7 @@ export default function PackageSearchForm({ onCountrySelect }: PackageSearchForm
                         onMouseEnter={(e) => e.currentTarget.style.borderColor = '#ccc'}
                         onMouseLeave={(e) => e.currentTarget.style.borderColor = '#ddd'}
                     >
-                        <div style={{ fontSize: '13px', color: '#000000', marginRight: '8px', display: 'flex', alignItems: 'center' }}>
+                        <div className="ct-icon" style={{ fontSize: '13px', color: '#000000', marginRight: '8px', display: 'flex', alignItems: 'center' }}>
                             <i className="fa fa-calendar"></i>
                         </div>
                         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
@@ -298,16 +302,17 @@ export default function PackageSearchForm({ onCountrySelect }: PackageSearchForm
                 </div>
 
                 {/* Nights Selector */}
-                <div style={{ position: 'relative', width: '100%' }}>
+                <div className="ct-field" style={{ position: 'relative', width: '100%' }}>
                     <label style={{ display: 'block', fontSize: '10px', color: '#666', marginBottom: '4px', fontWeight: 600 }}>Nights</label>
                     <div
+                        className="ct-box"
                         onClick={() => setShowNightsDropdown(!showNightsDropdown)}
                         style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', height: '40px', border: '1px solid #ddd', borderRadius: '6px', background: '#fff', padding: '0 12px', cursor: 'pointer', transition: 'border-color 0.3s', position: 'relative' }}
                         onMouseEnter={(e) => e.currentTarget.style.borderColor = '#ccc'}
                         onMouseLeave={(e) => e.currentTarget.style.borderColor = '#ddd'}
                     >
                         <div style={{ display: 'flex', alignItems: 'center' }}>
-                            <i className="fa fa-moon" style={{ marginRight: '8px', color: '#000000' }}></i>
+                            <i className="fa fa-moon ct-icon" style={{ marginRight: '8px', color: '#000000' }}></i>
                             <span style={{ fontSize: '12px', color: '#000000', fontWeight: 600 }}>{nights} night{nights !== 1 ? 's' : ''}</span>
                         </div>
                         <i className="fa fa-chevron-down" style={{ fontSize: '12px', color: '#000000' }}></i>
@@ -374,16 +379,17 @@ export default function PackageSearchForm({ onCountrySelect }: PackageSearchForm
                 </div>
 
                 {/* Guests and Rooms */}
-                <div ref={guestModalRef} style={{ position: 'relative', width: '100%' }}>
+                <div ref={guestModalRef} className="ct-field" style={{ position: 'relative', width: '100%' }}>
                     <label style={{ display: 'block', fontSize: '10px', color: '#666', marginBottom: '4px', fontWeight: 600 }}>Guests & Rooms</label>
                     <div
+                        className="ct-box"
                         onClick={() => setShowGuestModal(!showGuestModal)}
                         style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', height: '40px', border: '1px solid #ddd', borderRadius: '6px', background: '#fff', padding: '0 12px', cursor: 'pointer', transition: 'border-color 0.3s' }}
                         onMouseEnter={(e) => e.currentTarget.style.borderColor = '#ccc'}
                         onMouseLeave={(e) => e.currentTarget.style.borderColor = '#ddd'}
                     >
                         <div style={{ fontSize: '13px', color: '#000000', fontWeight: 600 }}>
-                            <i className="fa fa-users" style={{ marginRight: '8px', color: '#0066cc' }}></i>
+                            <i className="fa fa-users ct-icon" style={{ marginRight: '8px', color: '#0066cc' }}></i>
                             {adults} Adult{adults !== 1 ? 's' : ''} • {children} Child{children !== 1 ? 'ren' : ''} • {rooms} Room{rooms !== 1 ? 's' : ''}
                         </div>
                         <i className="fa fa-chevron-down" style={{ fontSize: '12px', color: '#000000' }}></i>
@@ -479,6 +485,7 @@ export default function PackageSearchForm({ onCountrySelect }: PackageSearchForm
             {/* Search Button */}
             <div style={{ display: 'flex', justifyContent: 'center', marginTop: '20px' }}>
                 <button
+                    className="ct-search-btn"
                     onClick={handleSearch}
                     style={{
                         background: '#0499ff',
@@ -531,6 +538,7 @@ export default function PackageSearchForm({ onCountrySelect }: PackageSearchForm
                     nights,
                     adults,
                     children,
+                    infants,
                     rooms,
                     flexibleDays,
                 }}
