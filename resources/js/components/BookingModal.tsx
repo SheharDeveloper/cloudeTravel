@@ -1,4 +1,4 @@
-﻿import { useState, useEffect } from 'react';
+﻿import { Fragment, useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 
 interface BookingModalProps {
@@ -103,6 +103,8 @@ export default function BookingModal({ isOpen, onClose, onSuccess, searchDetails
                                 infants: searchDetails.infants,
                                 selectedClass: searchDetails.selectedClass,
                                 isFlexibleDates: searchDetails.isFlexibleDates,
+                                // Multi city: every flight (airports with country / state, and date)
+                                ...(searchDetails.tripType === 'multicity' && Array.isArray(searchDetails.legs) ? { legs: searchDetails.legs } : {}),
                             }
                         };
                     case 'hotel':
@@ -237,8 +239,33 @@ export default function BookingModal({ isOpen, onClose, onSuccess, searchDetails
             return (
                 <div style={{ background: '#f8f9fa', padding: '20px', borderRadius: '8px', marginBottom: '24px', border: '1px solid #e9ecef' }}>
                     <h3 style={{ fontSize: '14px', fontWeight: 700, color: '#000000', marginBottom: '12px', margin: '0 0 12px 0' }}>Flight Details</h3>
+                    {/* Multi city: one line per flight */}
+                    {searchDetails.tripType === 'multicity' && Array.isArray(searchDetails.legs) && (
+                        <div style={{ display: 'grid', gap: '8px', marginBottom: '14px' }}>
+                            {searchDetails.legs.map((leg: any, i: number) => (
+                                <div key={i} style={{ background: '#fff', border: '1px solid #e3e8ee', borderRadius: '8px', padding: '10px 14px', display: 'grid', gridTemplateColumns: '70px 1fr 24px 1fr 110px', alignItems: 'center', gap: '8px', fontSize: '13px' }}>
+                                    <span style={{ fontSize: '11px', color: '#0499ff', fontWeight: 800, textTransform: 'uppercase' }}>Flight {i + 1}</span>
+                                    {(['from', 'to'] as const).map((side, k) => (
+                                        <Fragment key={side}>
+                                            {k === 1 && <i className="fa fa-long-arrow-right" style={{ color: '#999', textAlign: 'center' }}></i>}
+                                            <span style={{ minWidth: 0 }}>
+                                                <strong style={{ color: '#000' }}>{leg[`${side}AirportCode`]}</strong>{' '}
+                                                <span style={{ color: '#333' }}>{leg[`${side}AirportCity`] || leg[`${side}Airport`]}</span>
+                                                <span style={{ display: 'block', fontSize: '11px', color: '#888', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                                    {[leg[`${side}Airport`], leg[`${side}State`], leg[`${side}Country`]].filter(Boolean).join(', ')}
+                                                </span>
+                                            </span>
+                                        </Fragment>
+                                    ))}
+                                    <span style={{ textAlign: 'right', fontWeight: 600, color: '#000' }}>
+                                        {leg.departureDate ? new Date(leg.departureDate).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' }) : ''}
+                                    </span>
+                                </div>
+                            ))}
+                        </div>
+                    )}
                     {/* From / To: Country, State, Airport */}
-                    {(searchDetails.fromAirportCode || searchDetails.toAirportCode) && (
+                    {searchDetails.tripType !== 'multicity' && (searchDetails.fromAirportCode || searchDetails.toAirportCode) && (
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px', marginBottom: '14px' }}>
                             {(['from', 'to'] as const).map((side) => (
                                 <div key={side} style={{ background: '#fff', border: '1px solid #e3e8ee', borderRadius: '8px', padding: '12px 14px' }}>
@@ -273,7 +300,13 @@ export default function BookingModal({ isOpen, onClose, onSuccess, searchDetails
                                 <p style={{ fontSize: '13px', color: '#000000', margin: 0, fontWeight: 500 }}>{searchDetails.to}</p>
                             </div>
                         )}
-                        {searchDetails.departure && (
+                        {searchDetails.tripType === 'multicity' && (
+                            <div>
+                                <p style={{ fontSize: '11px', color: '#666', margin: '0 0 4px 0', fontWeight: 600 }}>Trip Type</p>
+                                <p style={{ fontSize: '13px', color: '#000000', margin: 0, fontWeight: 500 }}>Multi City ({searchDetails.legs?.length ?? 0} flights)</p>
+                            </div>
+                        )}
+                        {searchDetails.tripType !== 'multicity' && searchDetails.departure && (
                             <div>
                                 <p style={{ fontSize: '11px', color: '#666', margin: '0 0 4px 0', fontWeight: 600 }}>Departure Date</p>
                                 <p style={{ fontSize: '13px', color: '#000000', margin: 0, fontWeight: 500 }}>{new Date(searchDetails.departure).toLocaleDateString()}</p>

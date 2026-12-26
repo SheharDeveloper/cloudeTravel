@@ -63,6 +63,29 @@ function FlightSide({ data, side, fallback }: { data: any; side: 'from' | 'to'; 
     );
 }
 
+/** Multi city: each flight's From → To and date */
+function FlightLegs({ legs, formatDate }: { legs: any[]; formatDate: (d: any) => string }) {
+    return (
+        <div className="table-responsive">
+            <table className="table table-sm table-bordered align-middle mb-0">
+                <thead className="table-light">
+                    <tr><th style={{ width: 80 }}>Flight</th><th>From</th><th>To</th><th style={{ width: 130 }}>Date</th></tr>
+                </thead>
+                <tbody>
+                    {legs.map((leg, i) => (
+                        <tr key={i}>
+                            <td className="fw-semibold">Flight {i + 1}</td>
+                            <td><FlightSide data={leg} side="from" /></td>
+                            <td><FlightSide data={leg} side="to" /></td>
+                            <td>{formatDate(leg.departureDate)}</td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+        </div>
+    );
+}
+
 export default function BookingShow() {
     const page = usePage();
     const bookingUid = (page.url.match(/\/admin\/bookings\/([a-f0-9-]+)/) || [])[1];
@@ -465,6 +488,13 @@ export default function BookingShow() {
                                 <div className="card-body">
                                     {(booking.type === 'flight' || booking.service === 'flight') && (
                                         <div className="row">
+                                            {Array.isArray(booking.flight_data?.legs) ? (
+                                                <div className="col-12 mb-3">
+                                                    <label className="text-muted small d-block mb-1">Flights (Multi City)</label>
+                                                    <FlightLegs legs={booking.flight_data.legs} formatDate={formatDate} />
+                                                </div>
+                                            ) : (
+                                            <>
                                             <div className="col-md-6 mb-3">
                                                 <label className="text-muted small">From</label>
                                                 <p className="fw-semibold"><FlightSide data={booking.flight_data} side="from" fallback={booking.from_city} /></p>
@@ -477,6 +507,8 @@ export default function BookingShow() {
                                                 <label className="text-muted small">Departure Date</label>
                                                 <p className="fw-semibold">{formatDate(booking.flight_data?.departureDate || booking.travel_date)}</p>
                                             </div>
+                                            </>
+                                            )}
                                             {(booking.flight_data?.tripType || booking.trip_type) === 'roundtrip' && (
                                                 <div className="col-md-6 mb-3">
                                                     <label className="text-muted small">Return Date</label>
@@ -850,6 +882,12 @@ export default function BookingShow() {
                                                 )}
                                                 {(booking.type === 'flight' || booking.service === 'flight') && (
                                                     <>
+                                                        {Array.isArray(booking.flight_data?.legs) && (
+                                                            <tr>
+                                                                <td className="fw-semibold text-muted">Flights (Multi City)</td>
+                                                                <td><FlightLegs legs={booking.flight_data.legs} formatDate={formatDate} /></td>
+                                                            </tr>
+                                                        )}
                                                         <tr>
                                                             <td className="fw-semibold text-muted">From City</td>
                                                             <td><FlightSide data={booking.flight_data} side="from" fallback={booking.from_city} /></td>

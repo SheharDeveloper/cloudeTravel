@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { router } from '@inertiajs/react';
 import CalendarDateRangePicker from '@/components/CalendarDateRangePicker';
 import BookingModal from '@/components/BookingModal';
@@ -14,6 +15,115 @@ const locationDetails = (side: 'from' | 'to', loc: LocationValue) => ({
     [`${side}AirportCode`]: loc.airport?.iata ?? '',
     [`${side}AirportCity`]: loc.airport?.city ?? '',
 });
+
+/** Multi city: one row per flight (2 to 6) */
+type Leg = { from: LocationValue; to: LocationValue; date: string };
+const MAX_LEGS = 6;
+const MIN_LEGS = 2;
+const newLeg = (from: LocationValue = emptyLocation): Leg => ({ from, to: emptyLocation, date: '' });
+
+/** What a flight leg saves: airports (with country / state) and its date */
+const legDetails = (l: Leg) => ({
+    from: airportLabel(l.from.airport),
+    to: airportLabel(l.to.airport),
+    fromCity: l.from.airport?.iata ?? '',
+    toCity: l.to.airport?.iata ?? '',
+    ...locationDetails('from', l.from),
+    ...locationDetails('to', l.to),
+    departureDate: l.date,
+});
+
+const fmtDate = (d: string) => (d ? new Date(d).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+
+/** Today as YYYY-MM-DD (local), the earliest day a flight can be picked */
+const todayStr = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+/** A flight can't leave before the flight above it (or before today) */
+const legMinDate = (legs: Leg[], i: number) => {
+    for (let k = i - 1; k >= 0; k--) if (legs[k].date) return legs[k].date;
+    return todayStr();
+};
+
+/** The theme's popup (same look as the booking popup) for search problems */
+function SearchNotice({ message, onClose }: { message: string; onClose: () => void }) {
+    useEffect(() => {
+        const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' || e.key === 'Enter') onClose(); };
+        document.addEventListener('keydown', esc);
+        return () => document.removeEventListener('keydown', esc);
+    }, [onClose]);
+
+    return createPortal(
+        <>
+            <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', zIndex: 10001 }} />
+            <div style={{ position: 'fixed', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 10002, pointerEvents: 'none' }}>
+                <div role="alertdialog" aria-modal="true" style={{ pointerEvents: 'auto', background: '#fff', borderRadius: '16px', padding: '32px 28px 24px', width: '90%', maxWidth: '420px', textAlign: 'center', boxShadow: '0 20px 60px rgba(0,0,0,0.3)', animation: 'searchNoticeUp 0.25s ease' }}>
+                    <div style={{ width: 56, height: 56, borderRadius: '50%', background: '#eef7ff', color: '#0499ff', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 14px', fontSize: '24px' }}>
+                        <i className="fa fa-plane"></i>
+                    </div>
+                    <h3 style={{ fontSize: '18px', fontWeight: 700, color: '#000', margin: '0 0 8px' }}>Please check your search</h3>
+                    <p style={{ fontSize: '14px', color: '#555', margin: '0 0 22px', lineHeight: 1.5 }}>{message}</p>
+                    <button
+                        type="button"
+                        autoFocus
+                        onClick={onClose}
+                        style={{ background: '#0499ff', color: '#fff', border: 'none', borderRadius: '6px', padding: '10px 36px', fontSize: '14px', fontWeight: 700, cursor: 'pointer' }}
+                        onMouseEnter={(e) => (e.currentTarget.style.boxShadow = '0 8px 16px rgba(4,153,255,0.3)')}
+                        onMouseLeave={(e) => (e.currentTarget.style.boxShadow = 'none')}
+                    >
+                        OK
+                    </button>
+                </div>
+            </div>
+            <style>{`@keyframes searchNoticeUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}`}</style>
+        </>,
+        document.body,
+    );
+}
+
+/** A leg's Depart box (same style as the Dates box), with the theme's calendar */
+function LegDateField({ value, onChange, minDate }: { value: string; onChange: (d: string) => void; minDate: string }) {
+    const [open, setOpen] = useState(false);
+    const ref = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        const close = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
+        document.addEventListener('mousedown', close);
+        return () => document.removeEventListener('mousedown', close);
+    }, []);
+
+    return (
+        <div ref={ref} style={{ position: 'relative', width: '100%' }}>
+            <label style={{ display: 'block', fontSize: '10px', color: '#000', marginBottom: '4px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                Depart <span style={{ color: '#dc3545' }}>*</span>
+            </label>
+            <div
+                onClick={() => setOpen(!open)}
+                style={{ display: 'flex', alignItems: 'center', height: '40px', border: `1px solid ${open ? '#0499ff' : '#ddd'}`, borderRadius: '6px', background: '#fff', cursor: 'pointer', padding: '0 12px', transition: 'all 0.3s' }}
+                onMouseEnter={(e) => (e.currentTarget.style.borderColor = '#0499ff')}
+                onMouseLeave={(e) => (e.currentTarget.style.borderColor = open ? '#0499ff' : '#ddd')}
+            >
+                <i className="fa fa-calendar" style={{ fontSize: '13px', color: '#999', marginRight: '8px' }}></i>
+                <span style={{ flex: 1, fontSize: '12px', fontWeight: 600, color: value ? '#333' : '#999' }}>{value ? fmtDate(value) : 'Departure'}</span>
+                <i className="fa fa-chevron-down" style={{ fontSize: '11px', color: '#999' }}></i>
+            </div>
+            {open && (
+                // Kept inside the form's right edge (the calendar is centred on this box)
+                <div style={{ position: 'absolute', top: '100%', right: 0, width: '520px', maxWidth: '92vw', height: 0 }}>
+                    <CalendarDateRangePicker
+                        departureDate={value}
+                        returnDate=""
+                        tripType="oneway"
+                        minDate={minDate}
+                        onDateChange={(d) => { onChange(d); if (d) setOpen(false); }}
+                        onClose={() => setOpen(false)}
+                    />
+                </div>
+            )}
+        </div>
+    );
+}
 
 interface FlightSearchFormProps {
     showDateRangePicker: boolean;
@@ -44,6 +154,31 @@ export default function FlightSearchForm({
     const [isFlexibleDates, setIsFlexibleDates] = useState(false);
     const [countries, setCountries] = useState<LocCountry[]>([]);
     const [loadingCountries, setLoadingCountries] = useState(true);
+    // Multi city flights (2 to 6)
+    const [legs, setLegs] = useState<Leg[]>([newLeg(), newLeg()]);
+    const isMulti = tripType === 'multicity';
+
+    const [notice, setNotice] = useState<string | null>(null);
+    const setLeg = (i: number, patch: Partial<Leg>) => setLegs((all) => all.map((l, k) => {
+        if (k === i) return { ...l, ...patch };
+        let next = l;
+        // A flight's To becomes the next flight's From (if that is still empty)
+        if (k === i + 1 && patch.to?.airport && !l.from.airport) next = { ...next, from: patch.to };
+        // A later flight dated before this one's new date has to be picked again
+        if (k > i && patch.date && next.date && next.date < patch.date) next = { ...next, date: '' };
+        return next;
+    }));
+    const addLeg = () => setLegs((all) => (all.length >= MAX_LEGS ? all : [...all, newLeg(all[all.length - 1]?.to ?? emptyLocation)]));
+    const removeLeg = (i: number) => setLegs((all) => (all.length <= MIN_LEGS ? all : all.filter((_, k) => k !== i)));
+
+    const chooseMultiCity = () => {
+        // The one-way search so far becomes Flight 1
+        if (tripType !== 'multicity' && (fromLoc.airport || toLoc.airport || departureDate) && !legs[0].from.airport && !legs[0].to.airport) {
+            setLegs((all) => [{ from: fromLoc, to: toLoc, date: departureDate }, { ...all[1], from: all[1].from.airport ? all[1].from : toLoc }, ...all.slice(2)]);
+        }
+        setTripType('multicity');
+        setShowDateRangePicker(false);
+    };
 
     const calendarRef = useRef<HTMLDivElement>(null);
     const travellerRef = useRef<HTMLDivElement>(null);
@@ -72,12 +207,31 @@ export default function FlightSearchForm({
     }, []);
 
     const handleFlightSearch = () => {
+        if (isMulti) {
+            for (let i = 0; i < legs.length; i++) {
+                const l = legs[i];
+                if (!l.from.airport || !l.to.airport || !l.date) {
+                    setNotice(`Please choose the From and To airports and the date of Flight ${i + 1}`);
+                    return;
+                }
+                if (l.from.airport.iata === l.to.airport.iata) {
+                    setNotice(`Flight ${i + 1}: From and To are the same airport (${l.from.airport.iata}). Please choose a different To airport.`);
+                    return;
+                }
+                if (i > 0 && l.date < legs[i - 1].date) {
+                    setNotice(`Flight ${i + 1} can't depart before Flight ${i} (${fmtDate(legs[i - 1].date)}). Please choose a later date.`);
+                    return;
+                }
+            }
+            setShowBookingModal(true);
+            return;
+        }
         if (!fromCity || !toCity || !departureDate) {
-            alert('Please choose the From and To airports and the departure date');
+            setNotice('Please choose the From and To airports and the departure date');
             return;
         }
         if (fromCity === toCity) {
-            alert('From and To are the same airport');
+            setNotice(`From and To are the same airport (${fromCity}). Please choose a different To airport.`);
             return;
         }
 
@@ -101,6 +255,7 @@ export default function FlightSearchForm({
     const handleBookingSuccess = () => {
         setFromLoc(emptyLocation);
         setToLoc(emptyLocation);
+        setLegs([newLeg(), newLeg()]);
         setDepartureDate('');
         setReturnDate('');
         setTripType('oneway');
@@ -172,9 +327,71 @@ export default function FlightSearchForm({
                 >
                     Round Trip
                 </button>
+                <button
+                    onClick={chooseMultiCity}
+                    className="trip-type-btn"
+                    style={{
+                        background: isMulti ? '#0499ff' : '#fff',
+                        color: isMulti ? '#ffffff' : '#000000',
+                        border: `2px solid ${isMulti ? '#0499ff' : '#ddd'}`,
+                        padding: '10px 20px',
+                        borderRadius: '24px',
+                        fontSize: '13px',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
+                        boxShadow: isMulti ? '0 4px 12px rgba(4, 153, 255, 0.2)' : 'none'
+                    }}
+                    onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-2px)'; }}
+                    onMouseLeave={(e) => { e.currentTarget.style.transform = 'translateY(0)'; }}
+                >
+                    Multi City
+                </button>
             </div>
 
+            {/* Multi city: Flight 1…6, each From / To / Depart */}
+            {isMulti && (
+                <div style={{ marginBottom: '8px' }}>
+                    {legs.map((leg, i) => (
+                        <div key={i} style={{ paddingBottom: '14px', marginBottom: '14px', borderBottom: '1px solid #eee' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
+                                <span style={{ fontSize: '13px', fontWeight: 700, color: '#333' }}>Flight {i + 1}</span>
+                                {i >= MIN_LEGS && (
+                                    <button
+                                        type="button"
+                                        onClick={() => removeLeg(i)}
+                                        style={{ background: 'none', border: 'none', color: '#dc3545', fontSize: '12px', fontWeight: 600, cursor: 'pointer', padding: 0, display: 'flex', alignItems: 'center', gap: '5px', textTransform: 'uppercase', letterSpacing: '0.4px' }}
+                                    >
+                                        <i className="fa fa-trash"></i> Remove flight
+                                    </button>
+                                )}
+                            </div>
+                            <div className="flight-multicity-leg" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '12px', alignItems: 'flex-start' }}>
+                                <AirportLocationPicker title="From" countries={countries} value={leg.from} onChange={(v) => setLeg(i, { from: v })} />
+                                <AirportLocationPicker title="To" countries={countries} value={leg.to} onChange={(v) => setLeg(i, { to: v })} />
+                                <LegDateField value={leg.date} minDate={legMinDate(legs, i)} onChange={(d) => setLeg(i, { date: d })} />
+                            </div>
+                        </div>
+                    ))}
+                    {legs.length < MAX_LEGS ? (
+                        <button
+                            type="button"
+                            onClick={addLeg}
+                            style={{ background: '#fff', border: '1px dashed #0499ff', color: '#0499ff', borderRadius: '6px', padding: '8px 16px', fontSize: '13px', fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                            onMouseEnter={(e) => (e.currentTarget.style.background = '#eef7ff')}
+                            onMouseLeave={(e) => (e.currentTarget.style.background = '#fff')}
+                        >
+                            <i className="fa fa-plus"></i> Add another flight <span style={{ color: '#999', fontWeight: 500 }}>({legs.length}/{MAX_LEGS})</span>
+                        </button>
+                    ) : (
+                        <span style={{ fontSize: '12px', color: '#999' }}>Up to {MAX_LEGS} flights can be added.</span>
+                    )}
+                    <style>{`@media (max-width: 767px){ .flight-multicity-leg{ grid-template-columns: 1fr !important; } }`}</style>
+                </div>
+            )}
+
             {/* Row 1: From, Swap, To — each Country → State → Airport */}
+            {!isMulti && (
             <div className="flight-search-row1" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '50px', marginBottom: '20px', alignItems: 'flex-start', position: 'relative' }}>
                 <AirportLocationPicker title="From" countries={countries} loadingCountries={loadingCountries} value={fromLoc} onChange={setFromLoc} />
                 <AirportLocationPicker title="To" countries={countries} loadingCountries={loadingCountries} value={toLoc} onChange={setToLoc} />
@@ -185,24 +402,17 @@ export default function FlightSearchForm({
                     className="flying-from-swap"
                     title="Swap From and To"
                     onClick={() => { const from = fromLoc; setFromLoc(toLoc); setToLoc(from); }}
-                    style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translateX(-50%) translateY(-50%)', background: '#fff', border: '1px solid #ddd', borderRadius: '60%', cursor: 'pointer', fontSize: '13px', transition: 'all 0.3s ease', display: 'flex', alignItems: 'center', justifyContent: 'center', height: '36px', width: '36px', zIndex: 15, boxShadow: '0 2px 8px rgba(0,0,0,0.08)' }}
-                    onMouseEnter={(e) => {
-                        e.currentTarget.style.background = '#f0f8ff';
-                        e.currentTarget.style.borderColor = '#0066cc';
-                        e.currentTarget.style.boxShadow = '0 4px 16px rgba(0,102,204,0.2)';
-                    }}
-                    onMouseLeave={(e) => {
-                        e.currentTarget.style.background = '#fff';
-                        e.currentTarget.style.borderColor = '#e0e0e0';
-                        e.currentTarget.style.boxShadow = '0 2px 8px rgba(0,0,0,0.08)';
-                    }}
+                    style={{ position: 'absolute', top: 'calc(50% + 9px)', left: '50%', transform: 'translateX(-50%) translateY(-50%)', background: '#fff', border: '1px solid #ddd', borderRadius: '50%', cursor: 'pointer', fontSize: '15px', color: '#0499ff', transition: 'all 0.3s ease', display: 'flex', alignItems: 'center', justifyContent: 'center', height: '34px', width: '34px', zIndex: 15, boxShadow: '0 2px 8px rgba(0,0,0,0.08)' }}
+                    onMouseEnter={(e) => { e.currentTarget.style.background = '#eef7ff'; e.currentTarget.style.borderColor = '#0499ff'; }}
+                    onMouseLeave={(e) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.borderColor = '#ddd'; }}
                 >⇄</button>
             </div>
+            )}
 
-            {/* Row 2: Date(s) and Travellers */}
+            {/* Row 2: Date(s) and Travellers (multi city: each flight has its own date) */}
             <div className="flight-search-row2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '50px', marginBottom: '16px', alignItems: 'flex-start', marginTop: '8px' }}>
                 {/* Combined Date Range Picker */}
-                <div ref={calendarRef} style={{ width: '100%', position: 'relative' }}>
+                <div ref={calendarRef} style={{ width: '100%', position: 'relative', ...(isMulti ? { display: 'none' } : {}) }}>
                     <label style={{ display: 'block', fontSize: '10px', color: '#000000', marginBottom: '4px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>DATES</label>
                     <div
                         onClick={() => {
@@ -257,6 +467,7 @@ export default function FlightSearchForm({
                             departureDate={departureDate}
                             returnDate={returnDate}
                             tripType={tripType as 'oneway' | 'roundtrip'}
+                            minDate={todayStr()}
                             onDateChange={(departure, returnDateStr) => {
                                 setDepartureDate(departure);
                                 setReturnDate(returnDateStr);
@@ -468,12 +679,28 @@ export default function FlightSearchForm({
                 </button>
             </div>
 
+            {/* Search problems: the theme's popup instead of the browser alert */}
+            {notice && <SearchNotice message={notice} onClose={() => setNotice(null)} />}
+
             {/* Booking Modal */}
             <BookingModal
                 isOpen={showBookingModal}
                 onClose={handleCloseBookingModal}
                 onSuccess={handleBookingSuccess}
-                searchDetails={{
+                searchDetails={isMulti ? {
+                    // Multi city: every flight; the top fields are the first departure and last arrival
+                    ...legDetails({ from: legs[0].from, to: legs[legs.length - 1].to, date: legs[0].date }),
+                    legs: legs.map(legDetails),
+                    departure: legs[0].date,
+                    returnDate: '',
+                    adults,
+                    children,
+                    infants,
+                    selectedClass,
+                    class: selectedClass,
+                    tripType,
+                    isFlexibleDates
+                } : {
                     fromCity,
                     toCity,
                     departureDate,

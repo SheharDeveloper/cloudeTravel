@@ -7,7 +7,15 @@ interface CalendarDateRangePickerProps {
     onDateChange: (departure: string, returnDate: string) => void;
     onClose: () => void;
     onTripTypeChange?: (tripType: 'oneway' | 'roundtrip') => void;
+    /** Days before this (YYYY-MM-DD) are greyed out and can't be picked */
+    minDate?: string;
 }
+
+/** "2027-01-10" → that day at local midnight (new Date("…") would read it as UTC) */
+const parseLocal = (s?: string): Date | null => {
+    const m = s?.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
+};
 
 // Helper function to format date in local timezone (not UTC)
 const formatDateLocal = (date: Date): string => {
@@ -23,10 +31,18 @@ export default function CalendarDateRangePicker({
     tripType,
     onDateChange,
     onClose,
-    onTripTypeChange
+    onTripTypeChange,
+    minDate
 }: CalendarDateRangePickerProps) {
     const [localTripType, setLocalTripType] = useState<'oneway' | 'roundtrip'>(tripType);
-    const [currentMonth, setCurrentMonth] = useState(new Date());
+    const min = parseLocal(minDate);
+    const isDisabled = (date: Date) => Boolean(min && date < min);
+    // Open on the chosen date's month, else the first month that can be picked
+    const [currentMonth, setCurrentMonth] = useState(() => {
+        const start = parseLocal(departureDate) ?? (min && min > new Date() ? min : new Date());
+        return new Date(start.getFullYear(), start.getMonth(), 1);
+    });
+    const canGoBack = !min || currentMonth > new Date(min.getFullYear(), min.getMonth(), 1);
     const [selectedStart, setSelectedStart] = useState<Date | null>(departureDate ? new Date(departureDate) : null);
     const [selectedEnd, setSelectedEnd] = useState<Date | null>(returnDate ? new Date(returnDate) : null);
     const [isSelectingRange, setIsSelectingRange] = useState(false);
@@ -41,6 +57,7 @@ export default function CalendarDateRangePicker({
 
     const handleDateClick = (day: number, monthDate: Date = currentMonth) => {
         const clickedDate = new Date(monthDate.getFullYear(), monthDate.getMonth(), day);
+        if (isDisabled(clickedDate)) return;
 
         if (!isSelectingRange) {
             setSelectedStart(clickedDate);
@@ -125,24 +142,29 @@ export default function CalendarDateRangePicker({
                         const date = new Date(monthDate.getFullYear(), monthDate.getMonth(), day);
                         const inRange = isDateInRange(date);
                         const isSelected = isSelectedDate(date);
+                        const disabled = isDisabled(date);
 
                         return (
                             <button
                                 key={day}
+                                type="button"
+                                disabled={disabled}
+                                title={disabled ? 'Not available' : undefined}
                                 onClick={() => handleDateClick(day, monthDate)}
                                 style={{
                                     padding: '8px',
                                     border: isSelected ? '2px solid #0499ff' : 'none',
                                     borderRadius: '50%',
                                     background: isSelected ? '#0499ff' : inRange ? '#e8f2ff' : 'transparent',
-                                    color: isSelected ? '#fff' : '#333',
+                                    color: isSelected ? '#fff' : disabled ? '#ccc' : '#333',
                                     fontSize: '12px',
                                     fontWeight: isSelected ? 600 : 500,
-                                    cursor: 'pointer',
+                                    cursor: disabled ? 'not-allowed' : 'pointer',
+                                    textDecoration: disabled ? 'line-through' : 'none',
                                     transition: 'all 0.2s ease'
                                 }}
                                 onMouseEnter={(e) => {
-                                    if (!isSelected) {
+                                    if (!isSelected && !disabled) {
                                         e.currentTarget.style.background = '#e8f2ff';
                                     }
                                 }}
@@ -175,8 +197,10 @@ export default function CalendarDateRangePicker({
             {/* Navigation */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
                 <button
-                    onClick={() => setCurrentMonth(new Date(currentMonth.getFullYear(), currentMonth.getMonth() - 1))}
-                    style={{ background: 'none', border: 'none', color: '#0499ff', cursor: 'pointer', fontSize: '16px' }}
+                    type="button"
+                    disabled={!canGoBack}
+                    onClick={() => canGoBack && setCurrentMonth(new Date(currentMonth.getFullYear(), currentMonth.getMonth() - 1))}
+                    style={{ background: 'none', border: 'none', color: canGoBack ? '#0499ff' : '#ccc', cursor: canGoBack ? 'pointer' : 'not-allowed', fontSize: '16px' }}
                 >
                     <i className="fa fa-chevron-left"></i>
                 </button>

@@ -46,10 +46,10 @@ class LocationController extends Controller
         return response()->json($this->airports->forState($data['country'], $data['state'] ?? null));
     }
 
-    /** Any airport by city, name or IATA code */
+    /** Any airport by city, name or IATA code (no text: the default list) */
     public function search(Request $request)
     {
-        $q = (string) $request->validate(['q' => 'required|string|min:2|max:100'])['q'];
+        $q = (string) ($request->validate(['q' => 'nullable|string|max:100'])['q'] ?? '');
 
         return response()->json(['airports' => $this->airports->search($q)]);
     }

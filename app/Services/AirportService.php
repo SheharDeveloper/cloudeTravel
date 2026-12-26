@@ -81,27 +81,75 @@ class AirportService
             : ['airports' => $all, 'fallback' => true];
     }
 
-    /** Free text (city, airport name, IATA code): any airport worldwide */
+    /** How many airports the flight search list shows */
+    public const SEARCH_LIMIT = 10;
+
+    /** The list shown before anything is typed: /v1/airports (large airports), 10 */
+    public function defaults(): array
+    {
+        return Cache::remember('airports:default10', now()->addDays(self::CACHE_DAYS), function () {
+            $page = $this->call(['type' => 'large_airport', 'limit' => self::SEARCH_LIMIT]);
+
+            return array_slice(array_values(array_filter(array_map(fn ($r) => $this->normalise($r), $page['data'] ?? []))), 0, self::SEARCH_LIMIT);
+        });
+    }
+
+    /**
+     * What the flight search list shows, at most 10:
+     * - nothing typed: the default list (/v1/airports);
+     * - three letters ("DEL"): that airport by code (/v1/airports/DEL); if no
+     *   airport has that code ("lon"), a normal search;
+     * - anything else: /v1/airports?q=…
+     */
     public function search(string $query): array
     {
         $q = trim($query);
+        if ($q === '') {
+            return $this->defaults();
+        }
         if (mb_strlen($q) < 2) {
             return [];
         }
 
-        return Cache::remember('airports:q:' . md5(mb_strtolower($q)), now()->addDay(), function () use ($q) {
-            $page = $this->call(['q' => $q, 'limit' => self::PAGE]);
-            $found = array_filter(array_map(fn ($r) => $this->normalise($r), $page['data'] ?? []));
+        if (preg_match('/^[A-Za-z]{3}$/', $q)) {
+            $byCode = Cache::remember('airports:code:' . strtoupper($q), now()->addDays(self::CACHE_DAYS), fn () => $this->byCode($q) ?? false);
+            if ($byCode) {
+                return [$byCode];
+            }
+        }
 
-            // Only airports with scheduled flights
-            return $this->sorted(array_values(array_filter($found, fn ($a) => in_array($a['type'], self::TYPES, true))));
+        return Cache::remember('airports:q10:' . md5(mb_strtolower($q)), now()->addDay(), function () use ($q) {
+            // 100 rows are ranked here and the best 10 kept (the API lists by code,
+            // not by best match). Lower case: the API treats "DEL" as an exact
+            // code, "del" also matches names.
+            $page = $this->call(['q' => mb_strtolower($q), 'limit' => self::PAGE]);
+            $found = array_values(array_filter(array_map(fn ($r) => $this->normalise($r), $page['data'] ?? [])));
+            $found = $this->ranked($found, $q);
+
+            return array_slice(array_values($found), 0, self::SEARCH_LIMIT);
         });
     }
 
-    private function call(array $query): ?array
+    /** One airport by its IATA code (/airports/DEL), or null when there is none */
+    public function byCode(string $code): ?array
+    {
+        $code = strtoupper(trim($code));
+        if (! preg_match('/^[A-Z]{3}$/', $code)) {
+            return null;
+        }
+
+        $row = $this->call([], '/' . $code, quiet404: true);
+
+        return is_array($row['data'] ?? null) ? $this->normalise($row['data']) : null;
+    }
+
+    private function call(array $query, string $path = '', bool $quiet404 = false): ?array
     {
         try {
-            $response = Http::timeout(15)->acceptJson()->get(self::API, $query);
+            $response = Http::timeout(15)->acceptJson()->get(self::API . $path, $query);
+            if ($quiet404 && $response->status() === 404) {
+                return null; // e.g. no airport has that code
+            }
             if ($response->successful()) {
                 return $response->json();
             }
@@ -131,6 +179,31 @@ class AirportService
             'country_name' => (string) ($r['country_name'] ?? ''),
             'type' => (string) ($r['type'] ?? ''),
         ];
+    }
+
+    /**
+     * Best match first: the code itself, then a city starting with the text,
+     * then a word in the city / airport name starting with it, then the rest;
+     * bigger airports first within each.
+     */
+    private function ranked(array $airports, string $q): array
+    {
+        $q = mb_strtolower($q);
+        $startsWord = fn (string $s) => (bool) preg_match('/(^|[\s\-\/(])' . preg_quote($q, '/') . '/u', mb_strtolower($s));
+        $size = ['large_airport' => 0, 'medium_airport' => 1, 'small_airport' => 2];
+        $score = function (array $a) use ($q, $startsWord, $size) {
+            $match = match (true) {
+                mb_strtolower($a['iata']) === $q => 0,
+                str_starts_with(mb_strtolower($a['city']), $q) => 1,
+                $startsWord($a['city']) || $startsWord($a['name']) => 2,
+                default => 3,
+            };
+
+            return [$match, $size[$a['type']] ?? 3, $a['city'] === '' ? 1 : 0, $a['city'], $a['name']];
+        };
+        usort($airports, fn ($a, $b) => $score($a) <=> $score($b));
+
+        return $airports;
     }
 
     /** Large airports first, then by city */
