@@ -58,6 +58,9 @@ class VisaFieldConfigService
                 return [
                     'id' => $section->id,
                     'section_name' => $section->section_name,
+                    // Added by hand: can be renamed / deleted. step: the application form step (null = from the name)
+                    'is_custom' => (bool) $section->is_custom,
+                    'step' => $section->step,
                     'enabled' => (bool) $assignment?->is_enabled,
                     'sort_order' => $assignment?->sort_order,
                     'fields' => $sectionFields->map(fn ($field) => collect($field)->except('sort_order')->all())->all(),
@@ -112,6 +115,71 @@ class VisaFieldConfigService
             $visa->sectionAssignments()->whereNotIn('visa_section_id', $sectionIds)->delete();
             $visa->fieldAssignments()->whereNotIn('visa_field_id', $fieldIds)->delete();
         });
+    }
+
+    /**
+     * A new section (Assign Field → Add Section). Sections are shared by every
+     * visa, like fields; it is switched on straight away for the visa it was
+     * added on (at the end), so its fields show in that visa's application.
+     */
+    public function createSection(Visa $visa, string $name, ?int $step): VisaSection
+    {
+        return DB::transaction(function () use ($visa, $name, $step) {
+            $section = VisaSection::create([
+                'section_name' => $name,
+                'slug' => $this->uniqueSectionSlug($name),
+                'status' => true,
+                'is_custom' => true,
+                'step' => $step,
+            ]);
+            $visa->sectionAssignments()->create([
+                'visa_section_id' => $section->id,
+                'is_enabled' => true,
+                'sort_order' => (int) $visa->sectionAssignments()->max('sort_order') + 1,
+            ]);
+
+            return $section;
+        });
+    }
+
+    /** Renames a section / changes its step (every visa using it sees the change). */
+    public function updateSection(VisaSection $section, string $name, ?int $step): VisaSection
+    {
+        $section->update(['section_name' => $name, 'step' => $step]);
+
+        return $section;
+    }
+
+    /**
+     * Deletes a section added by hand, from every visa. Only when it has no
+     * fields left (delete or move them first), so no answers are lost.
+     */
+    public function deleteSection(VisaSection $section): void
+    {
+        abort_unless($section->is_custom, 403, 'Only sections added by hand can be deleted.');
+        if (VisaField::where('visa_section_id', $section->id)->where('status', true)->exists()
+            || VisaFieldAssignment::where('visa_section_id', $section->id)->exists()) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['section' => 'Delete or move this section\'s fields first.']);
+        }
+
+        DB::transaction(function () use ($section) {
+            $section->sectionAssignments()->delete();
+            // Hidden fields (kept for old answers) keep their section: hide it then, don't delete it
+            VisaField::where('visa_section_id', $section->id)->exists()
+                ? $section->update(['status' => false])
+                : $section->delete();
+        });
+    }
+
+    private function uniqueSectionSlug(string $name): string
+    {
+        $base = Str::slug($name, '_') ?: 'section';
+        $slug = $base;
+        for ($i = 2; VisaSection::where('slug', $slug)->exists(); $i++) {
+            $slug = "{$base}_{$i}";
+        }
+
+        return $slug;
     }
 
     /**
@@ -215,6 +283,14 @@ class VisaFieldConfigService
                 if ($type === 'yesno' && $level >= VisaField::FOLLOW_UP_DEPTH) {
                     $type = 'text';
                 }
+                // Dropdown / radio / checkboxes: their options (none given → a plain text box)
+                $options = [];
+                if (in_array($type, VisaField::CHOICE_TYPES, true)) {
+                    $options = collect($f['options'] ?? [])->map(fn ($o) => trim((string) $o))->filter()->unique()->take(100)->values()->all();
+                    if (! $options) {
+                        $type = 'text';
+                    }
+                }
                 $nested = $type === 'yesno' && $level < VisaField::FOLLOW_UP_DEPTH && is_array($f['follow_up'] ?? null)
                     ? $this->cleanFollowUp($f['follow_up'], $level + 1)
                     : null;
@@ -223,7 +299,9 @@ class VisaFieldConfigService
                     'name' => trim((string) ($f['name'] ?? '')),
                     'type' => $type,
                     'required' => (bool) ($f['required'] ?? false),
-                ] + ($nested ? ['follow_up' => $nested] : []);
+                ] + ($options ? ['options' => $options] : [])
+                    + ($type === 'declaration' ? ['text' => trim((string) ($f['text'] ?? '')) ?: 'I confirm that the information given is true and correct.'] : [])
+                    + ($nested ? ['follow_up' => $nested] : []);
             })
             ->filter(fn ($f) => $f['name'] !== '')
             ->unique(fn ($f) => mb_strtolower($f['name']))

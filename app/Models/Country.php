@@ -30,6 +30,11 @@ class Country extends Model
         });
     }
 
+    public function states()
+    {
+        return $this->hasMany(State::class);
+    }
+
     public function getFlagUrlAttribute()
     {
         return asset('assets/flags/64x48/' . strtolower($this->countryCode) . '.png');

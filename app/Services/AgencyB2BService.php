@@ -95,6 +95,8 @@ class AgencyB2BService
     {
         try {
             $path = $logo->store('agency-logos', 'public');
+            // Crop the white margin, so the logo shows big in the header / invoices
+            app(LogoTrimService::class)->trim($path);
             return '/storage/' . $path;
         } catch (Exception $e) {
             throw new Exception('Error uploading logo: ' . $e->getMessage());

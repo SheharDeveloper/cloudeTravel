@@ -20,6 +20,24 @@ import SpecialOffers from '@/components/SpecialOffers';
  */
 const ALL_SEARCH_TABS = ['flight', 'hotel', 'package', 'visa', 'airport-transfer'];
 
+// The visa description is saved from the rich-text editor (HTML) — the card shows plain text
+const ENTITIES: Record<string, string> = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', ndash: '–', mdash: '—', hellip: '…', pound: '£', euro: '€' };
+function plainText(html?: string | null): string {
+    if (!html) return '';
+    return html
+        .replace(/<\/(p|div|h[1-6]|li|br)\s*>|<br\s*\/?>/gi, ' ')
+        .replace(/<[^>]*>/g, '')
+        .replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (m, code: string) => {
+            if (code[0] === '#') {
+                const n = code[1].toLowerCase() === 'x' ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10);
+                return Number.isFinite(n) ? String.fromCodePoint(n) : m;
+            }
+            return ENTITIES[code.toLowerCase()] ?? m;
+        })
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
 export default function Home({ isreviewEnabled, documents: propsDocuments, featuredVisas = [], searchTabs }: { isreviewEnabled: boolean; documents: any[]; featuredVisas?: any[]; searchTabs?: string[] }) {
     // ========== TAB MANAGEMENT ==========
     // Only the tabs of the services this agency has been given; the tab bar is
@@ -1069,139 +1087,81 @@ export default function Home({ isreviewEnabled, documents: propsDocuments, featu
 
             {/* FEATURED VISAS SECTION */}
             {featuredVisas.length > 0 && (
-                <section style={{ padding: '50px 20px', background: '#fff' }}>
-                    <div style={{ maxWidth: '1200px', margin: '0 auto' }}>
-                        <div style={{ textAlign: 'center', marginBottom: '40px' }}>
-                            <h2 style={{ fontFamily: "'Playfair Display', serif", fontSize: '32px', color: '#000000', marginBottom: '12px' }}>
-                                <i className="fa fa-star" style={{ color: '#000000', marginRight: '10px' }}></i>
-                                Featured Visa Services
-                            </h2>
-                            <div style={{ width: '50px', height: '3px', background: '#ffffff', margin: '0 auto 15px' }}></div>
-                            <p style={{ color: '#000000', fontSize: '13px', maxWidth: '500px', margin: '0 auto' }}>
-                                Explore our most popular visa services for your travel needs
-                            </p>
+                <section className="fv-section">
+                    <style>{`
+                        .fv-section { padding: 56px 20px; background: linear-gradient(180deg, #fff 0%, #f5f9ff 100%); }
+                        .fv-wrap { max-width: 1200px; margin: 0 auto; }
+                        .fv-head { text-align: center; margin-bottom: 36px; }
+                        .fv-head h2 { font-family: 'Playfair Display', serif; font-size: 32px; color: #0f2a47; margin: 0 0 10px; font-weight: 700; }
+                        .fv-head h2 i { color: #0499ff; margin-right: 10px; font-size: 26px; }
+                        .fv-head .fv-line { width: 60px; height: 4px; border-radius: 2px; background: linear-gradient(90deg, #0499ff, #06d6d6); margin: 0 auto 14px; }
+                        .fv-head p { color: #555; font-size: 14px; max-width: 520px; margin: 0 auto; }
+                        .fv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 360px)); justify-content: center; gap: 26px; }
+                        .fv-card { display: flex; flex-direction: column; background: #fff; border-radius: 16px; overflow: hidden; text-decoration: none; color: inherit;
+                            border: 1px solid #e6eef8; box-shadow: 0 6px 18px rgba(15, 42, 71, .08); transition: transform .3s ease, box-shadow .3s ease; }
+                        .fv-card:hover { transform: translateY(-6px); box-shadow: 0 14px 30px rgba(4, 153, 255, .18); color: inherit; }
+                        .fv-img { position: relative; height: 200px; background: #eef3f9; overflow: hidden; }
+                        .fv-img img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .5s ease; }
+                        .fv-card:hover .fv-img img { transform: scale(1.06); }
+                        .fv-img::after { content: ''; position: absolute; inset: auto 0 0 0; height: 55%; background: linear-gradient(180deg, transparent, rgba(0,0,0,.55)); pointer-events: none; }
+                        .fv-noimg { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; font-size: 54px; color: #fff; background: linear-gradient(135deg, #0499ff 0%, #0f2a47 100%); }
+                        .fv-badge { position: absolute; top: 12px; right: 12px; z-index: 1; background: #fff; color: #0f2a47; padding: 5px 11px; border-radius: 20px; font-size: 11px; font-weight: 700; box-shadow: 0 2px 8px rgba(0,0,0,.15); }
+                        .fv-badge i { color: #f5a623; margin-right: 4px; }
+                        .fv-route { position: absolute; left: 14px; right: 14px; bottom: 12px; z-index: 1; color: #fff; font-size: 13px; font-weight: 600; text-shadow: 0 1px 3px rgba(0,0,0,.4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+                        .fv-route i { margin: 0 6px; font-size: 11px; }
+                        .fv-body { padding: 18px 20px 20px; display: flex; flex-direction: column; flex: 1; }
+                        .fv-type { align-self: flex-start; background: #e8f4ff; color: #0477c8; font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 20px; margin-bottom: 10px; }
+                        .fv-body h3 { font-size: 18px; font-weight: 700; color: #0f2a47; margin: 0 0 4px; }
+                        .fv-title { font-size: 13px; font-weight: 600; color: #444; margin: 0 0 8px; }
+                        .fv-desc { font-size: 13px; color: #666; line-height: 1.6; margin: 0 0 18px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+                        .fv-btn { margin-top: auto; display: flex; align-items: center; justify-content: center; gap: 8px; background: #0499ff; color: #fff; border-radius: 8px; padding: 11px; font-size: 13px; font-weight: 700; transition: background .3s ease; }
+                        .fv-card:hover .fv-btn { background: #0277d8; }
+                        @media (max-width: 600px) {
+                            .fv-section { padding: 40px 14px; }
+                            .fv-head h2 { font-size: 25px; }
+                            .fv-grid { grid-template-columns: 1fr; }
+                            .fv-img { height: 180px; }
+                        }
+                    `}</style>
+                    <div className="fv-wrap">
+                        <div className="fv-head">
+                            <h2><i className="fa fa-star"></i>Featured Visa Services</h2>
+                            <div className="fv-line"></div>
+                            <p>Explore our most popular visa services for your travel needs</p>
                         </div>
 
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '25px' }}>
-                            {featuredVisas.map((visa) => (
-                                <div key={visa.id} style={{
-                                    background: '#fff',
-                                    borderRadius: '12px',
-                                    overflow: 'hidden',
-                                    boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
-                                    transition: 'transform 0.3s ease, box-shadow 0.3s ease',
-                                    cursor: 'pointer',
-                                    border: '2px solid #0499ff'
-                                }}
-                                onMouseEnter={(e) => {
-                                    e.currentTarget.style.transform = 'translateY(-8px)';
-                                    e.currentTarget.style.boxShadow = '0 8px 20px rgba(0,0,0,0.15)';
-                                }}
-                                onMouseLeave={(e) => {
-                                    e.currentTarget.style.transform = 'translateY(0)';
-                                    e.currentTarget.style.boxShadow = '0 4px 12px rgba(0,0,0,0.1)';
-                                }}>
-                                    {/* Image */}
-                                    <div style={{
-                                        height: '180px',
-                                        background: '#f0f0f0',
-                                        overflow: 'hidden',
-                                        position: 'relative'
-                                    }}>
-                                        {visa.image ? (
-                                            <ImageWithFallback
-                                                src={visa.image}
-                                                alt={visa.name}
-                                                style={{
-                                                    width: '100%',
-                                                    height: '100%',
-                                                    objectFit: 'cover'
-                                                }}
-                                            />
-                                        ) : (
-                                            <div style={{
-                                                width: '100%',
-                                                height: '100%',
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                justifyContent: 'center',
-                                                background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
-                                                color: '#000000',
-                                                fontSize: '48px'
-                                            }}>
-                                                <i className="fa fa-passport"></i>
-                                            </div>
-                                        )}
-                                        <div style={{
-                                            position: 'absolute',
-                                            top: '10px',
-                                            right: '10px',
-                                            background: '#0499ff',
-                                            color: '#000000',
-                                            padding: '6px 12px',
-                                            borderRadius: '20px',
-                                            fontSize: '11px',
-                                            fontWeight: 700,
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            gap: '5px'
-                                        }}>
-                                            <i className="fa fa-star"></i> Featured
+                        <div className="fv-grid">
+                            {featuredVisas.map((visa) => {
+                                const from = visa.origin_country?.countryName ?? visa.origin_country?.name;
+                                const to = visa.destination_country?.countryName ?? visa.destination_country?.name;
+                                // The first real paragraph (the editor text often starts with a heading)
+                                const firstPara = /<p[^>]*>([\s\S]*?)<\/p>/i.exec(visa.description ?? '');
+                                const description = plainText(firstPara ? firstPara[1] : visa.description) || plainText(visa.description);
+                                return (
+                                    <a key={visa.id} href={`/visa/${visa.uid}`} className="fv-card">
+                                        <div className="fv-img">
+                                            {visa.image ? (
+                                                <ImageWithFallback src={visa.image} alt={visa.name} />
+                                            ) : (
+                                                <div className="fv-noimg"><i className="fa fa-passport"></i></div>
+                                            )}
+                                            <span className="fv-badge"><i className="fa fa-star"></i>Featured</span>
+                                            {(from || to) && (
+                                                <div className="fv-route">
+                                                    {from}{from && to && <i className="fa fa-plane"></i>}{to}
+                                                </div>
+                                            )}
                                         </div>
-                                    </div>
-
-                                    {/* Content */}
-                                    <div style={{ padding: '20px' }}>
-                                        <h3 style={{
-                                            fontSize: '16px',
-                                            fontWeight: 700,
-                                            color: '#000000',
-                                            marginBottom: '8px'
-                                        }}>
-                                            {visa.name}
-                                        </h3>
-                                        <p style={{
-                                            fontSize: '12px',
-                                            color: '#000000',
-                                            fontWeight: 600,
-                                            marginBottom: '10px'
-                                        }}>
-                                            {visa.title}
-                                        </p>
-                                        <p style={{
-                                            fontSize: '12px',
-                                            color: '#000000',
-                                            lineHeight: '1.5',
-                                            marginBottom: '15px'
-                                        }}>
-                                            {visa.description ? visa.description.substring(0, 80) + '...' : 'Professional visa services'}
-                                        </p>
-                                        <button style={{
-                                            width: '100%',
-                                            background: '#ffffff',
-                                            color: '#000000',
-                                            border: 'none',
-                                            padding: '10px',
-                                            borderRadius: '6px',
-                                            fontSize: '12px',
-                                            fontWeight: 700,
-                                            cursor: 'pointer',
-                                            transition: 'all 0.3s ease'
-                                        }}
-                                        onMouseEnter={(e) => {
-                                            e.currentTarget.style.background = '#0277d8';
-                                            e.currentTarget.style.transform = 'translateY(-2px)';
-                                        }}
-                                        onMouseLeave={(e) => {
-                                            e.currentTarget.style.background = '#0499ff';
-                                            e.currentTarget.style.transform = 'translateY(0)';
-                                        }}
-                                        >
-                                            Learn More
-                                        </button>
-                                    </div>
-                                </div>
-                            ))}
+                                        <div className="fv-body">
+                                            {visa.visa_type?.name && <span className="fv-type">{visa.visa_type.name}</span>}
+                                            <h3>{visa.name}</h3>
+                                            {visa.title && <p className="fv-title">{visa.title}</p>}
+                                            <p className="fv-desc">{description || 'Professional visa services with expert assistance at every step.'}</p>
+                                            <span className="fv-btn">Learn More <i className="fa fa-arrow-right"></i></span>
+                                        </div>
+                                    </a>
+                                );
+                            })}
                         </div>
                     </div>
                 </section>

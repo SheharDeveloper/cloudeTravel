@@ -21,7 +21,12 @@ Route::get('invoices/b2b', [\App\Http\Controllers\Admin\InvoiceController::class
 Route::get('invoices/create', [\App\Http\Controllers\Admin\ManualInvoiceController::class, 'create'])->name('admin.invoices.create');
 Route::post('invoices/create', [\App\Http\Controllers\Admin\ManualInvoiceController::class, 'store'])->name('admin.invoices.store');
 Route::post('invoices/create/visa', [\App\Http\Controllers\Admin\ManualInvoiceController::class, 'startVisa'])->name('admin.invoices.create.visa');
+Route::post('invoices/create/visa/edit', [\App\Http\Controllers\Admin\ManualInvoiceController::class, 'editVisa'])->name('admin.invoices.create.visa.edit');
+Route::get('invoices/create/currency', [\App\Http\Controllers\Admin\ManualInvoiceController::class, 'currency'])->name('admin.invoices.create.currency');
 Route::get('invoices/create/back', [\App\Http\Controllers\Admin\ManualInvoiceController::class, 'cancelVisa'])->name('admin.invoices.create.back');
+// Edit (anything) / Amendment (names only) of a Create Invoice invoice: the same form, filled
+Route::get('invoices/{uid}/manual/{mode}', [\App\Http\Controllers\Admin\ManualInvoiceController::class, 'edit'])->whereIn('mode', ['edit', 'amend'])->name('admin.invoices.manual.edit');
+Route::put('invoices/{uid}/manual', [\App\Http\Controllers\Admin\ManualInvoiceController::class, 'update'])->name('admin.invoices.manual.update');
 Route::get('invoices/export/{format}', [\App\Http\Controllers\Admin\InvoiceController::class, 'export'])->whereIn('format', ['xlsx', 'csv'])->name('admin.invoices.export');
 Route::get('invoices/{uid}', [\App\Http\Controllers\Admin\InvoiceController::class, 'show'])->name('admin.invoices.show');
 Route::get('invoices/{uid}/{mode}', [\App\Http\Controllers\Admin\InvoiceController::class, 'change'])->whereIn('mode', ['edit', 'amend'])->name('admin.invoices.change');

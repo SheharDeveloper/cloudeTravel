@@ -4,6 +4,7 @@ import toast, { Toaster } from 'react-hot-toast';
 import { ProtectedRoute } from '@/lib/ProtectedRoute';
 import DatePicker from '@/components/DatePicker';
 import FlightServiceForm, { emptyFlight, flightTotals, normaliseFlight, type FlightClient, type FlightData } from '@/components/invoice/FlightServiceForm';
+import CountryPicker, { type CountryOption } from '@/components/CountryPicker';
 
 interface ClientOption extends FlightClient { uid: string; name: string; cid?: string | null; phone?: string | null; email?: string | null; address: string }
 
@@ -72,7 +73,10 @@ function ClientSearch({ clients, value, onChange, invalid }: { clients: ClientOp
         </div>
     );
 }
-interface VisaApplicant { id: number; name: string; passport_origin: string | null; passport_number: string | null; dob: string | null }
+interface VisaApplicant { id: number; name: string; first_name: string; last_name: string; passport_origin: string | null; passport_number: string | null; dob: string | null }
+// Edit (anything) / Amendment (names only) of a saved invoice
+interface Editing { uid: string; invoice_number: string; mode: 'edit' | 'amend' }
+type VisaNames = Record<string, Record<number, { first_name: string; last_name: string }>>;
 interface VisaLine {
     uid: string; invoice_number: string; visa_country: string | null; visa_type: string; origin: string | null;
     currency_symbol: string; visa_fee: number; service_charge: number; tax: number; amount: number; applicants: VisaApplicant[];
@@ -87,8 +91,9 @@ interface Line {
     flight?: FlightData | null; // Flight: journey, segments and passengers
 }
 interface DraftState {
-    package: boolean; client: string; date: string; different_name: boolean;
+    package: boolean; client: string; date: string; different_name: boolean; living_in?: string | null;
     bill_name: string; bill_address: string; lines: Line[];
+    editing?: Editing | null;
 }
 interface Props {
     clients: ClientOption[];
@@ -97,6 +102,10 @@ interface Props {
     draft: DraftState | null;
     visaLines: Record<string, VisaLine>;
     currencySymbol: string;
+    // Living In: the country whose currency the invoice is billed in (the visa is priced in it too)
+    countries: CountryOption[];
+    livingIn: string | null;
+    livingCurrency: { code: string; symbol: string; note: string | null };
     errors: Record<string, string>;
     flash?: { success?: string | null };
 }
@@ -150,11 +159,13 @@ const num = (v: string | number | undefined | null) => (Number.isFinite(Number(v
  * that card, on this same invoice.
  */
 export default function CreateInvoice() {
-    const { clients, services, today, draft, visaLines, currencySymbol, errors, flash } = usePage().props as unknown as Props;
+    const { clients, services, today, draft, visaLines, currencySymbol, countries, livingIn: startLivingIn, livingCurrency, errors, flash } = usePage().props as unknown as Props;
 
     const [isPackage, setIsPackage] = useState(draft?.package ?? false);
     const [client, setClient] = useState(draft?.client ?? '');
     const [date, setDate] = useState(draft?.date ?? today);
+    const [livingIn, setLivingIn] = useState<string>(startLivingIn ?? '');
+    const [currency, setCurrency] = useState(livingCurrency);
     const [differentName, setDifferentName] = useState(draft?.different_name ?? false);
     const [billName, setBillName] = useState(draft?.bill_name ?? '');
     const [billAddress, setBillAddress] = useState(draft?.bill_address ?? '');
@@ -165,6 +176,16 @@ export default function CreateInvoice() {
     const [showTotals, setShowTotals] = useState(false);
     const [saving, setSaving] = useState(false);
 
+    // Editing a saved invoice: Edit changes anything, Amendment only the spelling of the names
+    const editing = draft?.editing ?? null;
+    const amend = editing?.mode === 'amend';
+    // Visa applicants' names, as corrected on the form (saved on their visa booking)
+    const [visaNames, setVisaNames] = useState<VisaNames>(() => Object.fromEntries(Object.values(visaLines).map((v) => [
+        v.uid, Object.fromEntries(v.applicants.map((a) => [a.id, { first_name: a.first_name ?? '', last_name: a.last_name ?? '' }])),
+    ])));
+    const setVisaName = (visaUid: string, id: number, patch: Partial<{ first_name: string; last_name: string }>) =>
+        setVisaNames((all) => ({ ...all, [visaUid]: { ...(all[visaUid] ?? {}), [id]: { ...(all[visaUid]?.[id] ?? { first_name: '', last_name: '' }), ...patch } } }));
+
     useEffect(() => { if (flash?.success) toast.success(flash.success); }, [flash?.success]);
     useEffect(() => {
         const list = Object.values(errors ?? {});
@@ -172,8 +193,29 @@ export default function CreateInvoice() {
     }, [errors]);
 
     const state = (): DraftState => ({
-        package: isPackage, client, date, different_name: differentName, bill_name: billName, bill_address: billAddress, lines,
+        package: isPackage, client, date, living_in: livingIn || null, different_name: differentName, bill_name: billName, bill_address: billAddress, lines,
+        // Edit: a visa added on the way keeps the form on this invoice
+        editing,
     });
+
+    // Living In changed: its currency becomes the invoice's
+    const chooseLivingIn = async (uid: string) => {
+        if (lines.some((l) => l.visa_booking)) {
+            toast.error('Remove the visa line first: it was priced for the current Living In.');
+            return;
+        }
+        setLivingIn(uid);
+        try {
+            const res = await fetch(`/admin/invoices/create/currency?country=${encodeURIComponent(uid)}`, { headers: { Accept: 'application/json' } });
+            if (res.ok) {
+                const c = await res.json();
+                setCurrency(c);
+                if (c.note) toast(c.note, { icon: 'ℹ️' });
+            }
+        } catch {
+            toast.error('Could not load the currency for this country.');
+        }
+    };
 
     // The client's address fills the billing address (it can be changed)
     const chooseClient = (uid: string) => {
@@ -194,7 +236,23 @@ export default function CreateInvoice() {
             router.post('/admin/invoices/create/visa', { state: { ...state(), lines: next } as any });
             return;
         }
-        updateLine(line.key, { service, fields: {}, fee: '', service_charge: '', visa_booking: null, flight: service === 'flight' ? emptyFlight(today) : null });
+        // A new flight's Booking Date starts as the invoice date
+        updateLine(line.key, { service, fields: {}, fee: '', service_charge: '', visa_booking: null, flight: service === 'flight' ? emptyFlight(date || today) : null });
+    };
+
+    // Edit → "Edit Visa": keep this form and open the visa's Edit steps (search, choose the visa, applicants);
+    // saving there updates the visa booking and comes back here
+    const editVisa = (visaUid: string) => {
+        router.post('/admin/invoices/create/visa/edit', { state: state() as any, visa_booking: visaUid });
+    };
+
+    // Invoice date changed: flights whose Booking Date was the old date (or empty) follow it;
+    // a Booking Date changed by hand stays as it is
+    const chooseDate = (next: string) => {
+        setLines((ls) => ls.map((l) => (l.flight && (!l.flight.booking_date || l.flight.booking_date === date)
+            ? { ...l, flight: { ...l.flight, booking_date: next } }
+            : l)));
+        setDate(next);
     };
 
     // Each line's amounts (a visa line: its booking's)
@@ -210,7 +268,7 @@ export default function CreateInvoice() {
         return { fee: t.fee + x.fee, charge: t.charge + x.charge, tax: t.tax + x.tax, amount: t.amount + x.amount };
     }, { fee: 0, charge: 0, tax: 0, amount: 0 }), [lines, visaLines]);
 
-    const symbol = Object.values(visaLines)[0]?.currency_symbol ?? currencySymbol;
+    const symbol = currency?.symbol || Object.values(visaLines)[0]?.currency_symbol || currencySymbol;
     const money = (v: number) => `${symbol}${v.toFixed(2)}`;
 
     const save = () => {
@@ -220,18 +278,26 @@ export default function CreateInvoice() {
         if (used.some((l) => l.service === 'visa' && !l.visa_booking)) { toast.error('Book the visa for the Visa Services line first.'); return; }
         if (used.some((l) => l.service === 'flight' && !l.flight?.journey)) { toast.error('Select the journey type of the flight.'); return; }
         if (used.some((l) => l.service === 'flight' && !l.flight?.passengers.some((p) => p.first_name.trim()))) { toast.error('Add at least one passenger (first name) to the flight.'); return; }
+        if (used.some((l) => l.visa_booking && Object.values(visaNames[l.visa_booking] ?? {}).some((n) => !n.first_name.trim()))) { toast.error('Every visa applicant needs a first name.'); return; }
         setSaving(true);
-        router.post('/admin/invoices/create', {
-            package: isPackage, client, date, different_name: differentName, bill_name: billName, bill_address: billAddress,
+        const payload = {
+            package: isPackage, client, date, living_in: livingIn || null, different_name: differentName, bill_name: billName, bill_address: billAddress,
             lines: used.map((l) => ({ service: l.service, visa_booking: l.visa_booking ?? null, fields: l.fields, flight: l.service === 'flight' ? l.flight : null, fee: lineTotals(l).fee || 0, service_charge: l.service_charge || 0 })),
-        } as any, { onFinish: () => setSaving(false) });
+        };
+        if (editing) {
+            // Edit / Amendment: saved on the same invoice (it becomes INVE… / INVA…)
+            router.put(`/admin/invoices/${editing.uid}/manual`, { ...payload, mode: editing.mode, visa_names: visaNames } as any, { onFinish: () => setSaving(false) });
+            return;
+        }
+        router.post('/admin/invoices/create', payload as any, { onFinish: () => setSaving(false) });
     };
+    const pageTitle = editing ? `${amend ? 'Amendment' : 'Edit Invoice'} — ${editing.invoice_number}` : 'Create Invoice';
 
     const label = (text: string) => <label className="form-label small mb-1">{text}</label>;
 
     return (
         <ProtectedRoute>
-            <Head title="Create Invoice" />
+            <Head title={pageTitle} />
             <Toaster position="top-right" />
 
             <div className="page-title mb-4">
@@ -240,39 +306,63 @@ export default function CreateInvoice() {
                         <li><h1>Invoice</h1></li>
                         <li className="breadcrumb-item"><a href="/dashboard"><i className="fa fa-home me-2"></i>Home</a></li>
                         <li className="breadcrumb-item"><a href="/admin/invoices">Invoice</a></li>
-                        <li className="breadcrumb-item active">Create Invoice</li>
+                        <li className="breadcrumb-item active">{editing ? (amend ? 'Amendment' : 'Edit Invoice') : 'Create Invoice'}</li>
                     </ol>
                 </nav>
             </div>
 
+            {/* Editing a saved invoice: what this screen may change */}
+            {editing && (
+                <div className={`alert ${amend ? 'alert-warning' : 'alert-info'} d-flex align-items-start gap-2`}>
+                    <i className={`fa ${amend ? 'fa-file-signature' : 'fa-pen-to-square'} mt-1`}></i>
+                    <div>
+                        {amend ? (
+                            <><strong>Amendment of {editing.invoice_number}:</strong> only the spelling of the names can be corrected: flight passengers, visa applicants and the name on the invoice. Everything else is locked. Once saved it becomes INVA….</>
+                        ) : (
+                            <><strong>Editing {editing.invoice_number}:</strong> every detail can be changed. Payments already recorded stay on the invoice. Once saved it becomes INVE….</>
+                        )}
+                    </div>
+                </div>
+            )}
+
             {/* Receiver */}
             <div className="card mb-3" style={{ height: 'auto', borderTop: '3px solid #3c8dbc' }}>
                 <div className="card-body">
-                    <h4 className="text-center text-primary fw-normal pb-3 mb-3 border-bottom">Create Invoice</h4>
+                    <h4 className="text-center text-primary fw-normal pb-3 mb-3 border-bottom">{pageTitle}</h4>
 
                     <div className="mb-2">
-                        <label className="me-3 fw-bold"><input type="radio" className="me-1" checked={isPackage} onChange={() => setIsPackage(true)} />Package</label>
-                        <label className="fw-bold"><input type="radio" className="me-1" checked={!isPackage} onChange={() => setIsPackage(false)} />NonPackage</label>
+                        <label className="me-3 fw-bold"><input type="radio" className="me-1" disabled={amend} checked={isPackage} onChange={() => setIsPackage(true)} />Package</label>
+                        <label className="fw-bold"><input type="radio" className="me-1" disabled={amend} checked={!isPackage} onChange={() => setIsPackage(false)} />NonPackage</label>
                     </div>
                     <h5 className="mb-3">To,</h5>
                     <h5 className="mb-3">RECEIVER (BILL TO)</h5>
 
                     <div className="row g-3">
                         <div className="col-md-8">
-                            <ClientSearch clients={clients} value={client} onChange={chooseClient} invalid={Boolean(errors?.client)} />
-                            {clients.length === 0 && <div className="form-text">No clients yet. Add one under Clients Management first.</div>}
-                            <label className="mt-2 d-block">
-                                <input type="checkbox" className="me-1" checked={differentName} onChange={(e) => setDifferentName(e.target.checked)} />
-                                Create invoice for Different Name
-                            </label>
+                            <fieldset disabled={amend} style={{ display: 'contents' }}>
+                                <ClientSearch clients={clients} value={client} onChange={chooseClient} invalid={Boolean(errors?.client)} />
+                                {clients.length === 0 && <div className="form-text">No clients yet. Add one under Clients Management first.</div>}
+                                <label className="mt-2 d-block">
+                                    <input type="checkbox" className="me-1" checked={differentName} onChange={(e) => setDifferentName(e.target.checked)} />
+                                    Create invoice for Different Name
+                                </label>
+                            </fieldset>
+                            {/* The name on the invoice: its spelling can be amended */}
                             {differentName && (
                                 <input type="text" className={`form-control mt-1 ${errors?.bill_name ? 'is-invalid' : ''}`} placeholder="NAME ON THE INVOICE"
                                     value={billName} onChange={(e) => setBillName(e.target.value)} />
                             )}
-                            <textarea className="form-control mt-2" rows={5} placeholder="ENTER BILLING ADDRESS" value={billAddress} onChange={(e) => setBillAddress(e.target.value)} />
+                            <textarea className="form-control mt-2" rows={5} placeholder="ENTER BILLING ADDRESS" disabled={amend} value={billAddress} onChange={(e) => setBillAddress(e.target.value)} />
                         </div>
                         <div className="col-md-4">
-                            <DatePicker value={date} onChange={setDate} />
+                            <fieldset disabled={amend} style={{ display: 'contents' }}>
+                                <DatePicker value={date} onChange={chooseDate} />
+                                <label className="form-label small mb-1 mt-3">Living In <span className="text-muted">(sets the currency)</span></label>
+                                <CountryPicker countries={countries} value={livingIn} onChange={chooseLivingIn} invalid={Boolean(errors?.living_in)} />
+                            </fieldset>
+                            <div className="form-text">
+                                Invoice currency: <strong>{currency?.code} ({symbol})</strong> — the visa is priced in it too.
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -290,7 +380,7 @@ export default function CreateInvoice() {
                             <div className="row g-3">
                                 <div className="col-md-4">
                                     {label('Select Service')}
-                                    <select className="form-select" value={line.service} onChange={(e) => chooseService(line, e.target.value)} disabled={Boolean(visa)}>
+                                    <select className="form-select" value={line.service} onChange={(e) => chooseService(line, e.target.value)} disabled={Boolean(visa) || amend}>
                                         <option value="">--select--</option>
                                         {Object.entries(services).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
                                     </select>
@@ -305,8 +395,14 @@ export default function CreateInvoice() {
                                                 {visa.applicants.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
                                             </select>
                                         </div>
-                                        <div className="col-md-4 d-flex align-items-end">
+                                        <div className="col-md-8 d-flex align-items-end gap-2 flex-wrap">
                                             <span className="badge bg-light text-dark border">Visa booking {visa.invoice_number} · {visa.applicants.length} applicant(s)</span>
+                                            {/* Edit: the same visa steps as a visa invoice's Edit (search, choose the visa, applicants), then back here */}
+                                            {editing && !amend && (
+                                                <button type="button" className="btn btn-sm btn-outline-primary" onClick={() => editVisa(visa.uid)}>
+                                                    <i className="fa fa-search me-1"></i>Edit Visa (search &amp; choose)
+                                                </button>
+                                            )}
                                         </div>
                                         <div className="col-md-3">{label('Name Of Visa Applicant')}<input className="form-control" readOnly value={chosenApplicant?.name ?? ''} /></div>
                                         <div className="col-md-3">{label('Passport Origin')}<input className="form-control" readOnly value={chosenApplicant?.passport_origin ?? ''} /></div>
@@ -318,6 +414,29 @@ export default function CreateInvoice() {
                                         <div className="col-md-4">{label('Service Charge')}<input className="form-control" readOnly value={visa.service_charge.toFixed(2)} /></div>
                                         {visa.tax > 0 && <div className="col-md-4">{label('VAT')}<input className="form-control" readOnly value={visa.tax.toFixed(2)} /></div>}
                                         <div className="col-md-4">{label('Amount')}<input className="form-control bg-light" readOnly value={visa.amount.toFixed(2)} /></div>
+
+                                        {/* Edit / Amendment: the applicants' names can be corrected (saved on the visa booking too) */}
+                                        {editing && (
+                                            <div className="col-12">
+                                                <div className="border rounded p-2" style={{ background: '#fffdf5' }}>
+                                                    <div className="fw-semibold small mb-2"><i className="fa fa-spell-check me-1 text-warning"></i>Visa applicants' names</div>
+                                                    {visa.applicants.map((a, n) => (
+                                                        <div key={a.id} className="row g-2 align-items-center mb-1">
+                                                            <div className="col-auto small text-muted" style={{ width: 28 }}>{n + 1}.</div>
+                                                            <div className="col-md-4">
+                                                                <input className="form-control form-control-sm" placeholder="First Name" value={visaNames[visa.uid]?.[a.id]?.first_name ?? ''}
+                                                                    onChange={(e) => setVisaName(visa.uid, a.id, { first_name: e.target.value })} />
+                                                            </div>
+                                                            <div className="col-md-4">
+                                                                <input className="form-control form-control-sm" placeholder="Last Name" value={visaNames[visa.uid]?.[a.id]?.last_name ?? ''}
+                                                                    onChange={(e) => setVisaName(visa.uid, a.id, { last_name: e.target.value })} />
+                                                            </div>
+                                                            {a.passport_number && <div className="col small text-muted">Passport {a.passport_number}</div>}
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        )}
                                     </>
                                 )}
                                 {line.service === 'visa' && !visa && (
@@ -330,8 +449,9 @@ export default function CreateInvoice() {
                                 {line.service && line.service !== 'visa' && (
                                     <>
                                         {line.service === 'flight' && line.flight && (
-                                            <FlightServiceForm value={line.flight} currency={symbol} client={clients.find((c) => c.uid === client) ?? null} onChange={(flight) => updateLine(line.key, { flight })} />
+                                            <FlightServiceForm value={line.flight} countries={countries} currency={symbol} namesOnly={amend} client={clients.find((c) => c.uid === client) ?? null} onChange={(flight) => updateLine(line.key, { flight })} />
                                         )}
+                                        <fieldset disabled={amend} style={{ display: 'contents' }}>
                                         {line.service !== 'flight' && (FIELDS[line.service] ?? FIELDS.other).map((f) => (
                                             <div key={f.key} className="col-md-4">
                                                 {label(f.label)}
@@ -362,22 +482,27 @@ export default function CreateInvoice() {
                                         </div>
                                             </>
                                         )}
+                                        </fieldset>
                                     </>
                                 )}
                             </div>
-                            <div className="text-end mt-3">
-                                <button type="button" className="btn btn-danger btn-sm" onClick={() => removeLine(line.key)}>Remove</button>
-                            </div>
+                            {!amend && (
+                                <div className="text-end mt-3">
+                                    <button type="button" className="btn btn-danger btn-sm" onClick={() => removeLine(line.key)}>Remove</button>
+                                </div>
+                            )}
                         </div>
                     </div>
                 );
             })}
 
-            <div className="text-center mb-3">
-                <button type="button" className="btn btn-success" style={{ background: '#7cc520', borderColor: '#7cc520' }} onClick={() => setLines((ls) => [...ls, newLine()])}>
-                    ADD SERVICE
-                </button>
-            </div>
+            {!amend && (
+                <div className="text-center mb-3">
+                    <button type="button" className="btn btn-success" style={{ background: '#7cc520', borderColor: '#7cc520' }} onClick={() => setLines((ls) => [...ls, newLine()])}>
+                        ADD SERVICE
+                    </button>
+                </div>
+            )}
 
             {/* Final value, then save */}
             <div className="card" style={{ height: 'auto', borderTop: '3px solid #3c8dbc' }}>
@@ -395,7 +520,7 @@ export default function CreateInvoice() {
                                 </tbody>
                             </table>
                             <button type="button" className="btn btn-primary px-4" disabled={saving} onClick={save}>
-                                {saving ? 'Saving…' : 'Save Invoice'}
+                                {saving ? 'Saving…' : editing ? (amend ? 'Save Amendment' : 'Save Changes') : 'Save Invoice'}
                             </button>
                         </div>
                     )}

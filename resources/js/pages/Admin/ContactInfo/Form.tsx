@@ -39,6 +39,18 @@ export default function ContactInfoForm({ data, onChange, onFileChange, logoPrev
                         required
                     />
                 </div>
+                <div className="col-md-6 mb-3">
+                    <label className="form-label"><i className="fab fa-whatsapp text-success me-1"></i>WhatsApp Number</label>
+                    <input
+                        type="tel"
+                        className="form-control"
+                        name="whatsapp"
+                        value={data.whatsapp || ''}
+                        onChange={onChange}
+                        placeholder="With country code, e.g. +44 7700 900123"
+                    />
+                    <small className="text-muted">Shown in the website header and on the WhatsApp button. Empty: the phone number is used.</small>
+                </div>
             </div>
 
             <div className="row">

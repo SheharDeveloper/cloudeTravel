@@ -1,6 +1,7 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import toast from 'react-hot-toast';
 import DatePicker from '@/components/DatePicker';
+import CountryPicker, { type CountryOption } from '@/components/CountryPicker';
 
 /** One leg of the journey (Segment-1, Segment-2, …) */
 export interface FlightSegment {
@@ -89,8 +90,8 @@ const small = { fontSize: 13 } as const;
 const tight = { fontSize: 13, padding: '4px 22px 4px 8px', backgroundPosition: 'right 6px center', minWidth: 0 } as const;
 const lbl = (text: string) => <label className="form-label mb-1 fw-semibold" style={{ fontSize: 12 }}>{text}</label>;
 
-function Segments({ title, start, list, onChange, removable }: {
-    title?: string; start: number; list: FlightSegment[]; onChange: (list: FlightSegment[]) => void; removable?: boolean;
+function Segments({ title, start, list, onChange, removable, countries }: {
+    title?: string; start: number; list: FlightSegment[]; onChange: (list: FlightSegment[]) => void; removable?: boolean; countries: CountryOption[];
 }) {
     const set = (i: number, patch: Partial<FlightSegment>) => onChange(list.map((s, k) => {
         if (k !== i) return s;
@@ -131,12 +132,16 @@ function Segments({ title, start, list, onChange, removable }: {
                         <div className="col-md-3">{lbl('Duration')}{input(i, 'duration', 'e.g. 7h 05m')}</div>
 
                         <div className="col-md-3">{lbl('Departure (Airport Name)')}{input(i, 'from', 'e.g. London Heathrow (LHR)')}</div>
-                        <div className="col-md-3">{lbl('Departure Country')}{input(i, 'from_country', 'Departure Country')}</div>
+                        <div className="col-md-3">{lbl('Departure Country')}
+                            <CountryPicker small by="name" countries={countries} value={seg.from_country} placeholder="Departure Country" onChange={(name) => set(i, { from_country: name })} />
+                        </div>
                         <div className="col-md-2">{lbl('Departure Terminal')}{input(i, 'from_terminal', 'Terminal')}</div>
                         <div className="col-md-4">{lbl('Departure (Date & Time)')}{input(i, 'departure', '', 'datetime-local')}</div>
 
                         <div className="col-md-3">{lbl('Arrival (Airport Name)')}{input(i, 'to', 'e.g. Dubai (DXB)')}</div>
-                        <div className="col-md-3">{lbl('Arrival Country')}{input(i, 'to_country', 'Arrival Country')}</div>
+                        <div className="col-md-3">{lbl('Arrival Country')}
+                            <CountryPicker small by="name" countries={countries} value={seg.to_country} placeholder="Arrival Country" onChange={(name) => set(i, { to_country: name })} />
+                        </div>
                         <div className="col-md-2">{lbl('Arrival Terminal')}{input(i, 'to_terminal', 'Terminal')}</div>
                         <div className="col-md-4">{lbl('Arrival (Date & Time)')}{input(i, 'arrival', '', 'datetime-local')}</div>
                     </div>
@@ -153,8 +158,10 @@ function Segments({ title, start, list, onChange, removable }: {
  *  - Multi City: segments added with "Add Segment"
  * then references and passengers (Self = the Bill To client, Family = one of their members, Other = typed in).
  */
-export default function FlightServiceForm({ value, onChange, currency, client }: {
-    value: FlightData; onChange: (f: FlightData) => void; currency: string; client: FlightClient | null;
+export default function FlightServiceForm({ value, onChange, currency, client, countries = [], namesOnly = false }: {
+    value: FlightData; onChange: (f: FlightData) => void; currency: string; client: FlightClient | null; countries?: CountryOption[];
+    // Amendment: only the passengers' title, first and last name can change
+    namesOnly?: boolean;
 }) {
     const f = value;
     const set = (patch: Partial<FlightData>) => onChange({ ...f, ...patch });
@@ -183,7 +190,11 @@ export default function FlightServiceForm({ value, onChange, currency, client }:
     };
 
     // Bill To changed: Self / Family passengers follow the new client
+    // (not when the form opens: a saved or kept flight keeps its passengers as they were)
+    const lastClient = useRef(client?.uid);
     useEffect(() => {
+        if (lastClient.current === client?.uid) return;
+        lastClient.current = client?.uid;
         if (!f.passengers.some((p) => p.source !== 'other')) return;
         set({
             passengers: f.passengers.map((p) => {
@@ -212,8 +223,12 @@ export default function FlightServiceForm({ value, onChange, currency, client }:
         </div>
     );
 
+    // Amendment: everything but the names is shown, locked
+    const lockStyle = { display: 'contents' } as const;
+
     return (
         <>
+            <fieldset disabled={namesOnly} style={lockStyle}>
             <div className="col-md-4">
                 <label className="form-label small mb-1">Select Journey Type</label>
                 <select className="form-select" value={f.journey} onChange={(e) => chooseJourney(e.target.value as Journey)}>
@@ -231,10 +246,12 @@ export default function FlightServiceForm({ value, onChange, currency, client }:
                     </select>
                 </div>
             ) : <div className="col-md-4" />}
+            </fieldset>
 
             {/* Nothing more until the journey type is chosen */}
             {f.journey && (
                 <>
+                    <fieldset disabled={namesOnly} style={lockStyle}>
                     <div className="col-12">
                         <div className="row g-2 row-cols-1 row-cols-md-5">
                             {ref('universal_pnr', 'UNIVERSAL PNR')}
@@ -248,11 +265,11 @@ export default function FlightServiceForm({ value, onChange, currency, client }:
                     <div className="col-12">
                         {f.journey === 'return' ? (
                             <>
-                                <Segments title="Outbound" start={1} list={f.outbound} onChange={(outbound) => set({ outbound })} />
-                                <Segments title="Return" start={f.outbound.length + 1} list={f.inbound} onChange={(inbound) => set({ inbound })} />
+                                <Segments countries={countries} title="Outbound" start={1} list={f.outbound} onChange={(outbound) => set({ outbound })} />
+                                <Segments countries={countries} title="Return" start={f.outbound.length + 1} list={f.inbound} onChange={(inbound) => set({ inbound })} />
                             </>
                         ) : (
-                            <Segments start={1} list={f.outbound} onChange={(outbound) => set({ outbound })} removable={f.journey === 'multi_city'} />
+                            <Segments countries={countries} start={1} list={f.outbound} onChange={(outbound) => set({ outbound })} removable={f.journey === 'multi_city'} />
                         )}
                         {f.journey === 'multi_city' && (
                             <div className="text-end">
@@ -263,14 +280,19 @@ export default function FlightServiceForm({ value, onChange, currency, client }:
                             </div>
                         )}
                     </div>
+                    </fieldset>
 
                     {/* Passengers */}
                     <div className="col-12">
                         <div className="d-flex justify-content-between align-items-center mb-2">
                             <h6 className="mb-0 text-primary">Passengers</h6>
-                            <button type="button" className="btn btn-info btn-sm text-white" onClick={() => set({ passengers: [...f.passengers, emptyPassenger()] })}>
-                                <i className="fa fa-plus me-1" />Add Passenger
-                            </button>
+                            {namesOnly ? (
+                                <span className="small text-muted"><i className="fa fa-lock me-1" />Amendment: only the names can be corrected</span>
+                            ) : (
+                                <button type="button" className="btn btn-info btn-sm text-white" onClick={() => set({ passengers: [...f.passengers, emptyPassenger()] })}>
+                                    <i className="fa fa-plus me-1" />Add Passenger
+                                </button>
+                            )}
                         </div>
                         <div className="table-responsive">
                             <table className="table table-bordered table-sm align-middle mb-0" style={small}>
@@ -284,7 +306,7 @@ export default function FlightServiceForm({ value, onChange, currency, client }:
                                 <tbody>
                                     {f.passengers.map((p, i) => (
                                         <tr key={i}>
-                                            <td>
+                                            <td><fieldset disabled={namesOnly} style={lockStyle}>
                                                 <select className="form-select form-select-sm" style={tight} value={p.source} onChange={(e) => choosePaxSource(i, e.target.value as PaxSource)}>
                                                     <option value="self">Self</option>
                                                     <option value="family">Family</option>
@@ -297,8 +319,8 @@ export default function FlightServiceForm({ value, onChange, currency, client }:
                                                         {family.map((m) => <option key={m.id} value={m.id}>{m.name}{m.relation ? ` (${m.relation})` : ''}</option>)}
                                                     </select>
                                                 )}
-                                            </td>
-                                            <td><select className="form-select form-select-sm" style={tight} value={p.pax_type} onChange={(e) => setPax(i, { pax_type: e.target.value })}>
+                                            </fieldset></td>
+                                            <td><select className="form-select form-select-sm" style={tight} value={p.pax_type} disabled={namesOnly} onChange={(e) => setPax(i, { pax_type: e.target.value })}>
                                                 {PAX_TYPES.map((t) => <option key={t}>{t}</option>)}
                                             </select></td>
                                             <td><select className="form-select form-select-sm" style={tight} value={p.title} onChange={(e) => setPax(i, { title: e.target.value })}>
@@ -306,12 +328,12 @@ export default function FlightServiceForm({ value, onChange, currency, client }:
                                             </select></td>
                                             <td><input className="form-control form-control-sm" style={small} value={p.first_name} onChange={(e) => setPax(i, { first_name: e.target.value })} /></td>
                                             <td><input className="form-control form-control-sm" style={small} value={p.last_name} onChange={(e) => setPax(i, { last_name: e.target.value })} /></td>
-                                            <td><DatePicker value={p.dob} onChange={(d) => setPax(i, { dob: d, pax_type: paxTypeFor(d) })} inputStyle={{ height: 31, fontSize: 13 }} /></td>
-                                            <td><input className="form-control form-control-sm" style={small} value={p.ticket_no} onChange={(e) => setPax(i, { ticket_no: e.target.value })} /></td>
-                                            <td><input type="number" min={0} step="0.01" className="form-control form-control-sm" style={small} placeholder="0.00" value={p.fare_cost} onChange={(e) => setPax(i, { fare_cost: e.target.value })} /></td>
-                                            <td><input type="number" min={0} step="0.01" className="form-control form-control-sm" style={small} placeholder="0.00" value={p.fare_sell} onChange={(e) => setPax(i, { fare_sell: e.target.value })} /></td>
+                                            <td><fieldset disabled={namesOnly} style={lockStyle}><DatePicker value={p.dob} onChange={(d) => setPax(i, { dob: d, pax_type: paxTypeFor(d) })} inputStyle={{ height: 31, fontSize: 13 }} /></fieldset></td>
+                                            <td><input className="form-control form-control-sm" style={small} value={p.ticket_no} disabled={namesOnly} onChange={(e) => setPax(i, { ticket_no: e.target.value })} /></td>
+                                            <td><input type="number" min={0} step="0.01" className="form-control form-control-sm" style={small} placeholder="0.00" value={p.fare_cost} disabled={namesOnly} onChange={(e) => setPax(i, { fare_cost: e.target.value })} /></td>
+                                            <td><input type="number" min={0} step="0.01" className="form-control form-control-sm" style={small} placeholder="0.00" value={p.fare_sell} disabled={namesOnly} onChange={(e) => setPax(i, { fare_sell: e.target.value })} /></td>
                                             <td className="text-center">
-                                                {f.passengers.length > 1 && (
+                                                {f.passengers.length > 1 && !namesOnly && (
                                                     <button type="button" className="btn btn-link btn-sm text-danger p-0" title="Remove passenger"
                                                         onClick={() => set({ passengers: f.passengers.filter((_, k) => k !== i) })}><i className="fa fa-times" /></button>
                                                 )}

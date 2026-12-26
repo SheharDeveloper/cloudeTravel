@@ -41,16 +41,8 @@ class VisaField extends Model
     /** How deep follow-ups go: a Yes / No inside a follow-up can open its own, up to this many levels. */
     public const FOLLOW_UP_DEPTH = 3;
 
-    public const FOLLOW_UP_TYPES = [
-        'text' => 'Text',
-        'textarea' => 'Long Text',
-        'number' => 'Number',
-        'email' => 'Email',
-        'tel' => 'Phone',
-        'date' => 'Date',
-        'country' => 'Country',
-        'yesno' => 'Yes / No',
-    ];
+    // Every field type can be a follow-up field (choice types carry their options, a declaration its text)
+    public const FOLLOW_UP_TYPES = self::TYPES;
 
     public function section()
     {

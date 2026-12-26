@@ -166,7 +166,7 @@ export default function BookingConversation({ baseUrl, bookingUid, title = 'Conv
     };
 
     return (
-        <div className="card" style={{ height: 'auto' }}>
+        <div className="card booking-chat" style={{ height: 'auto' }}>
             <div className="card-header d-flex justify-content-between align-items-center">
                 <h6 className="card-title mb-0">
                     <i className="fas fa-comments me-2 text-primary"></i>{title}
@@ -177,7 +177,7 @@ export default function BookingConversation({ baseUrl, bookingUid, title = 'Conv
                 </button>
             </div>
 
-            <div ref={listRef} className="card-body" style={{ maxHeight: 520, overflowY: 'auto', background: '#f7f8fa' }}>
+            <div ref={listRef} className="card-body chat-list" style={{ maxHeight: 520, overflowY: 'auto', background: '#f7f8fa' }}>
                 {loading ? (
                     <div className="text-center text-muted py-5"><span className="spinner-border spinner-border-sm me-2"></span>Loading…</div>
                 ) : messages.length === 0 ? (
@@ -188,7 +188,7 @@ export default function BookingConversation({ baseUrl, bookingUid, title = 'Conv
                 ) : messages.map((m) => (
                     <div key={m.id} className={`d-flex mb-3 ${m.mine ? 'justify-content-end' : 'justify-content-start'}`}>
                         <div
-                            className={`p-3 rounded-3 shadow-sm ${m.mine ? 'bg-primary bg-opacity-10' : 'bg-white'}`}
+                            className={`chat-bubble p-3 rounded-3 shadow-sm ${m.mine ? 'bg-primary bg-opacity-10' : 'bg-white'}`}
                             style={{ maxWidth: '75%', minWidth: 220 }}
                         >
                             <div className="d-flex align-items-center gap-2 mb-1 flex-wrap">
@@ -222,10 +222,10 @@ export default function BookingConversation({ baseUrl, bookingUid, title = 'Conv
                                             href={`${baseUrl}/${m.id}/file`}
                                             target="_blank"
                                             rel="noreferrer"
-                                            className="d-inline-flex align-items-center gap-2 mt-2 px-2 py-1 border rounded bg-white text-decoration-none small"
+                                            className="d-inline-flex flex-wrap align-items-center gap-2 mt-2 px-2 py-1 border rounded bg-white text-decoration-none small mw-100"
                                         >
                                             <i className={`fa ${fileIcon(m.file.name)}`}></i>
-                                            <span className="text-dark">{m.file.name}</span>
+                                            <span className="text-dark" style={{ wordBreak: 'break-all', minWidth: 0 }}>{m.file.name}</span>
                                             <span className="text-muted">{sizeLabel(m.file.size)}</span>
                                         </a>
                                     )}
@@ -257,7 +257,7 @@ export default function BookingConversation({ baseUrl, bookingUid, title = 'Conv
                         if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) send();
                     }}
                 />
-                <div className="d-flex flex-wrap gap-2 align-items-center justify-content-between">
+                <div className="chat-actions d-flex flex-wrap gap-2 align-items-center justify-content-between">
                     <div className="d-flex align-items-center gap-2" style={{ minWidth: 0 }}>
                         <input ref={fileRef} type="file" className="d-none" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
                         <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => fileRef.current?.click()}>

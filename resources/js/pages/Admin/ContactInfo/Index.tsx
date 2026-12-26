@@ -17,6 +17,7 @@ export default function ContactInfoIndex() {
     const [formData, setFormData] = useState<ContactInfo>({
         email: '',
         phone: '',
+        whatsapp: '',
         location: '',
         address: '',
         about_text: '',

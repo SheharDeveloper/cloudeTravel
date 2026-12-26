@@ -59,6 +59,21 @@ class BookingController extends Controller
             'phone' => 'required|string',
             'status' => 'required|string|in:pending,confirmed,cancelled,completed',
             'flight_data' => 'nullable|array',
+            // Flight search: Country → State → Airport of each side (saved inside flight_data)
+            'flight_data.fromCountry' => 'nullable|string|max:255',
+            'flight_data.fromCountryCode' => 'nullable|string|max:10',
+            'flight_data.fromState' => 'nullable|string|max:255',
+            'flight_data.fromStateCode' => 'nullable|string|max:20',
+            'flight_data.fromAirport' => 'nullable|string|max:255',
+            'flight_data.fromAirportCode' => 'nullable|string|max:10',
+            'flight_data.fromAirportCity' => 'nullable|string|max:255',
+            'flight_data.toCountry' => 'nullable|string|max:255',
+            'flight_data.toCountryCode' => 'nullable|string|max:10',
+            'flight_data.toState' => 'nullable|string|max:255',
+            'flight_data.toStateCode' => 'nullable|string|max:20',
+            'flight_data.toAirport' => 'nullable|string|max:255',
+            'flight_data.toAirportCode' => 'nullable|string|max:10',
+            'flight_data.toAirportCity' => 'nullable|string|max:255',
             'hotel_data' => 'nullable|array',
             'visa_data' => 'nullable|array',
             'package_data' => 'nullable|array',
@@ -66,6 +81,11 @@ class BookingController extends Controller
             'visa_type_id' => 'nullable|integer',
             'special_offer_id' => 'nullable|integer',
         ]);
+
+        // The nested rules above would keep only those keys: save the whole flight search (dates, passengers, class…)
+        if ($request->has('flight_data')) {
+            $validated['flight_data'] = $request->input('flight_data');
+        }
 
         // The enquiry belongs to the agency whose website it was sent from
         $tenant = $request->attributes->get('tenant');

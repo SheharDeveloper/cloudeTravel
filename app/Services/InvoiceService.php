@@ -143,8 +143,8 @@ class InvoiceService
         return $booking;
     }
 
-    /** What an edit of the booking must not lose: payments, the paper confirmation, the edit / amendment history and the original number. */
-    public const KEPT_ON_EDIT = ['payments', 'payment', 'paper_confirmed_at', 'edits', 'amendments', 'base_invoice_number', 'refund'];
+    /** What an edit of the booking must not lose: payments, the paper confirmation, the edit / amendment history, the original number and the Create Invoice invoice a visa is on. */
+    public const KEPT_ON_EDIT = ['payments', 'payment', 'paper_confirmed_at', 'edits', 'amendments', 'base_invoice_number', 'refund', 'combined_invoice', 'combined_invoice_uid'];
 
     /** Refund: the charges kept back from what the client paid. */
     public const REFUND_CHARGES = [
@@ -222,6 +222,34 @@ class InvoiceService
     public function snapshot(ServiceBooking $b): array
     {
         $d = $b->details ?? [];
+
+        // Create Invoice: its lines (flight passengers and route, visa applicants), date, name and total
+        if ($b->service === 'manual') {
+            $items = collect($d['items'] ?? []);
+            $flights = $items->where('service', 'flight');
+            $visas = $items->where('service', 'visa');
+            $paxName = fn ($p) => trim(implode(' ', array_filter([$p['title'] ?? '', $p['first_name'] ?? '', $p['last_name'] ?? ''])));
+            $route = fn ($f) => collect($f['flight']['outbound'] ?? [])->map(fn ($s) => $s['from'] ?? '')
+                ->push(collect($f['flight']['outbound'] ?? [])->last()['to'] ?? '')->filter()->implode(' → ');
+
+            return array_filter([
+                'Total' => $b->currency_symbol . number_format((float) $b->total_amount, 2),
+                'Invoice Date' => $b->service_date?->format('d/m/Y') ?? '',
+                'Name On Invoice' => (string) ($d['bill_to']['name'] ?? ''),
+                'Services' => $items->pluck('label')->filter()->implode(', '),
+                'Flight Passengers' => $flights->flatMap(fn ($f) => collect($f['flight']['passengers'] ?? [])->map($paxName))->implode(', '),
+                'Flight' => $flights->map(fn ($f) => trim(($f['flight']['pnr'] ?? '') . ' ' . $route($f)))->filter()->implode(' | '),
+                'Flight Details' => $flights->flatMap(fn ($f) => collect([...($f['flight']['outbound'] ?? []), ...($f['flight']['inbound'] ?? [])])
+                    ->map(fn ($s) => collect([
+                        trim(($s['airline'] ?? '') . ' ' . ($s['flight_no'] ?? '')),
+                        str_replace('T', ' ', (string) ($s['departure'] ?? '')),
+                        $s['travel_class'] ?? '',
+                        $s['baggage'] ?? '',
+                    ])->filter()->implode(' · ')))->filter()->implode(' | '),
+                'Visa Applicants' => $visas->flatMap(fn ($v) => collect($v['applicants'] ?? [])->pluck('name'))->implode(', '),
+                'Visa' => $visas->map(fn ($v) => trim(($v['fields']['visa_country'] ?? '') . ' · ' . ($v['fields']['visa_type'] ?? ''), ' ·'))->filter()->implode(' | '),
+            ], fn ($v) => $v !== '');
+        }
 
         return [
             'Total' => $b->currency_symbol . number_format((float) $b->total_amount, 2),
@@ -483,10 +511,10 @@ class InvoiceService
             // Every application on the booking: one invoice covers them all (a B2B invoice: those of the agency's booking)
             'applicants' => $b->applications->isNotEmpty()
                 ? $b->applications->map(fn ($a) => trim("{$a->first_name} {$a->last_name}"))->values()->all()
-                : ($d['b2b']['applicants'] ?? collect($d['items'] ?? [])->flatMap(fn ($i) => collect($i['applicants'] ?? [])->pluck('name')
+                : ($d['b2b']['applicants'] ?? self::uniquePeople(collect($d['items'] ?? [])->flatMap(fn ($i) => collect($i['applicants'] ?? [])->pluck('name')
                     // a flight line: its passengers
                     ->merge(collect($i['flight']['passengers'] ?? [])->map(fn ($p) => trim(($p['first_name'] ?? '').' '.($p['last_name'] ?? '')))))
-                    ->filter()->unique()->values()->all()),
+                    ->all())),
             // B2B invoice: the superadmin billed an agency; locked (no edit / amendment / refund)
             'b2b' => ! empty($d['b2b']) ? ['agency' => $d['b2b']['agency_name'] ?? null, 'booking_invoice' => $d['b2b']['booking_invoice'] ?? null] : null,
             'locked' => ! empty($d['b2b']),
@@ -540,7 +568,8 @@ class InvoiceService
             // The number it was first issued with (before INVE / INVA)
             'base_invoice_number' => $d['base_invoice_number'] ?? null,
             'signed_url' => $sign === 'signed' ? route('documents.invoice', $signature->signing_token) : null,
-            'can_edit' => $b->service === 'visa',
+            // Visa bookings and Create Invoice invoices open their Edit / Amendment screens
+            'can_edit' => in_array($b->service, ['visa', ManualInvoiceService::SERVICE], true),
             'invoice_url' => route('admin.service-bookings.invoice', $b->uid),
             // A Create Invoice invoice has no booking page of its own: its invoice is the page
             'booking_url' => $b->service === ManualInvoiceService::SERVICE
@@ -559,6 +588,39 @@ class InvoiceService
             : [$c['address'] ?? null, $c['city'] ?? null, $c['state'] ?? null, $c['zip_code'] ?? null, $c['country'] ?? null];
 
         return implode(', ', array_filter($parts)) ?: null;
+    }
+
+    /**
+     * The people on a Create Invoice invoice, each once: the same person can be a
+     * flight passenger ("Ramesh") and a visa applicant ("Ramesh Thakur"). Names
+     * with the same first name are one person when either has no last name or the
+     * last names match (any case); the fuller name is kept.
+     */
+    public static function uniquePeople(array $names): array
+    {
+        $people = [];
+        foreach ($names as $name) {
+            $name = trim(preg_replace('/\s+/', ' ', (string) $name));
+            if ($name === '') {
+                continue;
+            }
+            [$first, $last] = array_pad(explode(' ', mb_strtolower($name), 2), 2, '');
+            $found = null;
+            foreach ($people as $k => $known) {
+                [$kFirst, $kLast] = array_pad(explode(' ', mb_strtolower($known), 2), 2, '');
+                if ($kFirst === $first && ($kLast === '' || $last === '' || $kLast === $last)) {
+                    $found = $k;
+                    break;
+                }
+            }
+            if ($found === null) {
+                $people[] = $name;
+            } elseif (mb_strlen($name) > mb_strlen($people[$found])) {
+                $people[$found] = $name;
+            }
+        }
+
+        return $people;
     }
 
     private function date(?string $value): string

@@ -99,6 +99,12 @@ class InvoiceController extends Controller
     {
         $this->authorizeInvoice($mode === 'amend' ? 'amendment' : 'edit');
         $this->refuseB2b($uid, 'edited or amended');
+
+        // A Create Invoice invoice (several services) opens its own form again
+        if (\App\Models\ServiceBooking::where('uid', $uid)->value('service') === \App\Services\ManualInvoiceService::SERVICE) {
+            return redirect()->route('admin.invoices.manual.edit', ['uid' => $uid, 'mode' => $mode]);
+        }
+
         return redirect()->route('admin.service-bookings.edit', ['uid' => $uid] + ($mode === 'amend' ? ['mode' => 'amend'] : []));
     }
 

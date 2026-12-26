@@ -20,7 +20,8 @@ export interface FormField {
 /** A follow-up section; a Yes / No field in it can open its own */
 export interface FollowUpDef {
     show_when: 'Yes' | 'No';
-    fields: { name: string; type: string; required: boolean; follow_up?: FollowUpDef }[];
+    // options: dropdown / radio / checkboxes; text: a declaration's text
+    fields: { name: string; type: string; required: boolean; options?: string[]; text?: string; follow_up?: FollowUpDef }[];
 }
 
 interface CountryOption {
@@ -390,7 +391,7 @@ export default function ApplicationFormTab({ applicationUid, form, canEdit = tru
                             ))}
                         </div>
                     </div>
-                    <div className="card-footer d-flex justify-content-between align-items-center flex-wrap gap-2" style={{ padding: '14px 20px' }}>
+                    <div className="card-footer af-step-actions d-flex justify-content-between align-items-center flex-wrap gap-2" style={{ padding: '14px 20px' }}>
                         <div className="d-flex gap-2">
                             {editingFromReview ? (
                                 <button
@@ -451,7 +452,7 @@ export default function ApplicationFormTab({ applicationUid, form, canEdit = tru
                                                     {field.input === 'children' && parseChildren(answers[field.id]).has
                                                         ? <ChildrenSummary value={answers[field.id]} />
                                                         : field.input === 'yesno_details' && filled(field)
-                                                            ? <YesNoSummary field={field} value={answers[field.id]} />
+                                                            ? <YesNoSummary appUrl={appUrl} field={field} value={answers[field.id]} />
                                                         : field.input === 'declaration' && filled(field)
                                                             ? (
                                                                 <>
@@ -476,7 +477,7 @@ export default function ApplicationFormTab({ applicationUid, form, canEdit = tru
 
                     {canEdit && (
                         <div className="card mb-4" style={{ height: 'auto' }}>
-                            <div className="card-body d-flex justify-content-between align-items-center flex-wrap gap-2" style={{ padding: '14px 20px' }}>
+                            <div className="card-body af-step-actions d-flex justify-content-between align-items-center flex-wrap gap-2" style={{ padding: '14px 20px' }}>
                                 <div className="d-flex gap-2">
                                     <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => goTo(position - 1)}>
                                         <i className="fa fa-arrow-left me-2"></i>Back
@@ -566,7 +567,7 @@ function FieldInput({ appUrl, countries, field, value, error, onChange }: { appU
 
     // Yes / No that opens a follow-up section (e.g. "Reason") on the chosen answer
     if (field.input === 'yesno_details') {
-        return <YesNoDetailsInput field={field} countries={countries} value={value} error={error} onChange={onChange} />;
+        return <YesNoDetailsInput appUrl={appUrl} field={field} countries={countries} value={value} error={error} onChange={onChange} />;
     }
 
     // "Father Section", "Mother Section"…: a sub-heading inside the card
@@ -705,7 +706,8 @@ function missingInSection(def: FollowUpDef, data: SectionAnswers): string | null
     return null;
 }
 
-function YesNoDetailsInput({ field, countries, value, error, onChange }: {
+function YesNoDetailsInput({ appUrl, field, countries, value, error, onChange }: {
+    appUrl: string;
     field: FormField;
     countries: CountryOption[];
     value: string;
@@ -752,6 +754,7 @@ function YesNoDetailsInput({ field, countries, value, error, onChange }: {
                         data={data}
                         onChange={(section) => save({ ...data, ...section })}
                         idPrefix={id}
+                        appUrl={appUrl}
                         countries={countries}
                         showErrors={!!error}
                     />
@@ -766,8 +769,9 @@ function YesNoDetailsInput({ field, countries, value, error, onChange }: {
  * The fields a Yes / No answer opened. A Yes / No among them opens its own
  * section underneath when given the answer it asks about.
  */
-function FollowUpSection({ title, def, data, onChange, idPrefix, countries, showErrors }: {
+function FollowUpSection({ title, def, data, onChange, idPrefix, appUrl, countries, showErrors }: {
     title: string;
+    appUrl: string;
     def: FollowUpDef;
     data: SectionAnswers;
     onChange: (data: SectionAnswers) => void;
@@ -780,7 +784,7 @@ function FollowUpSection({ title, def, data, onChange, idPrefix, countries, show
     const setMore = (name: string, section: SectionAnswers) => onChange({ ...data, more: { ...(data.more ?? {}), [name]: section } });
 
     return (
-        <div className="border rounded p-3" style={{ background: '#f8f9fc', borderLeft: '3px solid #6d28d9' }}>
+        <div className="af-followup border rounded p-3" style={{ background: '#f8f9fc', borderLeft: '3px solid #6d28d9' }}>
             <div className="small fw-semibold text-primary mb-2">
                 <i className="fa fa-level-up-alt fa-rotate-90 me-2"></i>{title}
             </div>
@@ -792,14 +796,65 @@ function FollowUpSection({ title, def, data, onChange, idPrefix, countries, show
                     const cls = `form-control ${invalid ? 'is-invalid' : ''}`;
                     const nestedOpen = detail.type === 'yesno' && !!detail.follow_up && detailValue === detail.follow_up.show_when;
                     return (
-                        <div key={detail.name} className={nestedOpen ? 'col-12' : `${detail.type === 'textarea' ? 'col-12 col-md-6' : FIELD_COL}`}>
+                        <div key={detail.name} className={nestedOpen || detail.type === 'declaration' ? 'col-12' : `${['textarea', 'checkbox', 'radio'].includes(detail.type) ? 'col-12 col-md-6' : FIELD_COL}`}>
                             {/* With its section open the field takes the full row; the question keeps its usual width */}
                             <div className={nestedOpen ? 'row' : ''}><div className={`${nestedOpen ? FIELD_COL : ''} mb-2`}>
-                                <label htmlFor={detailId} className="text-muted small mb-1">
-                                    {detail.name}
-                                    {detail.required && <span className="text-danger"> *</span>}
-                                </label>
-                                {detail.type === 'date' ? (
+                                {detail.type !== 'declaration' && (
+                                    <label htmlFor={detailId} className="text-muted small mb-1">
+                                        {detail.name}
+                                        {detail.required && <span className="text-danger"> *</span>}
+                                    </label>
+                                )}
+                                {detail.type === 'declaration' ? (
+                                    <div className={`border rounded p-2 bg-white ${invalid ? 'border-danger' : ''}`}>
+                                        <div className="small fw-semibold text-primary mb-1">
+                                            <i className="fa fa-file-signature me-2"></i>{detail.name}
+                                            {detail.required && <span className="text-danger"> *</span>}
+                                        </div>
+                                        <p className="mb-2 small" style={{ whiteSpace: 'pre-line' }}>{detail.text}</p>
+                                        <div className="form-check mb-0">
+                                            <input id={detailId} type="checkbox" className={`form-check-input ${invalid ? 'is-invalid' : ''}`} checked={detailValue === 'accepted'} onChange={(e) => setDetail(detail.name, e.target.checked ? 'accepted' : '')} />
+                                            <label className="form-check-label small fw-semibold" htmlFor={detailId}>I accept this declaration</label>
+                                        </div>
+                                    </div>
+                                ) : detail.type === 'select' ? (
+                                    <select id={detailId} className={`form-select ${invalid ? 'is-invalid' : ''}`} value={detailValue} onChange={(e) => setDetail(detail.name, e.target.value)}>
+                                        <option value="">Select</option>
+                                        {(detail.options ?? []).map((o) => <option key={o} value={o}>{o}</option>)}
+                                    </select>
+                                ) : detail.type === 'radio' ? (
+                                    <div className="d-flex flex-wrap gap-3 pt-1" id={detailId}>
+                                        {(detail.options ?? []).map((option) => (
+                                            <div key={option} className="form-check mb-0">
+                                                <input className={`form-check-input ${invalid ? 'is-invalid' : ''}`} type="radio" id={`${detailId}-${option}`} name={detailId} checked={detailValue === option} onChange={() => setDetail(detail.name, option)} />
+                                                <label className="form-check-label" htmlFor={`${detailId}-${option}`}>{option}</label>
+                                            </div>
+                                        ))}
+                                    </div>
+                                ) : detail.type === 'checkbox' ? (
+                                    <div className="d-flex flex-wrap gap-3 pt-1" id={detailId}>
+                                        {(detail.options ?? []).map((option) => {
+                                            const ticked = parseList(detailValue);
+                                            return (
+                                                <div key={option} className="form-check mb-0">
+                                                    <input
+                                                        className={`form-check-input ${invalid ? 'is-invalid' : ''}`}
+                                                        type="checkbox"
+                                                        id={`${detailId}-${option}`}
+                                                        checked={ticked.includes(option)}
+                                                        onChange={(e) => {
+                                                            const next = e.target.checked ? [...ticked, option] : ticked.filter((o) => o !== option);
+                                                            setDetail(detail.name, next.length ? JSON.stringify(next) : '');
+                                                        }}
+                                                    />
+                                                    <label className="form-check-label" htmlFor={`${detailId}-${option}`}>{option}</label>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                ) : detail.type === 'file' ? (
+                                    <FileInput appUrl={appUrl} id={detailId} value={detailValue} invalid={invalid} onChange={(v) => setDetail(detail.name, v)} />
+                                ) : detail.type === 'date' ? (
                                     <DatePicker value={detailValue} onChange={(v) => setDetail(detail.name, v)} autoSelect={true} inputStyle={invalid ? { borderColor: '#dc3545' } : undefined} />
                                 ) : detail.type === 'textarea' ? (
                                     <textarea id={detailId} className={cls} rows={2} value={detailValue} onChange={(e) => setDetail(detail.name, e.target.value)} />
@@ -840,6 +895,7 @@ function FollowUpSection({ title, def, data, onChange, idPrefix, countries, show
                                         data={data.more?.[detail.name] ?? { details: {} }}
                                         onChange={(section) => setMore(detail.name, section)}
                                         idPrefix={detailId}
+                                        appUrl={appUrl}
                                         countries={countries}
                                         showErrors={showErrors}
                                     />
@@ -854,17 +910,17 @@ function FollowUpSection({ title, def, data, onChange, idPrefix, countries, show
 }
 
 /** On the review: "Yes" and, under it, each follow-up answer (and the answers nested under those) */
-function YesNoSummary({ field, value }: { field: FormField; value: string }) {
+function YesNoSummary({ appUrl, field, value }: { appUrl: string; field: FormField; value: string }) {
     const data = parseYesNo(value);
     return (
         <>
             <div>{data.answer}</div>
-            {field.follow_up && data.answer === field.follow_up.show_when && <FollowUpSummary def={field.follow_up} data={data} />}
+            {field.follow_up && data.answer === field.follow_up.show_when && <FollowUpSummary appUrl={appUrl} def={field.follow_up} data={data} />}
         </>
     );
 }
 
-function FollowUpSummary({ def, data }: { def: FollowUpDef; data: SectionAnswers }) {
+function FollowUpSummary({ appUrl, def, data }: { appUrl: string; def: FollowUpDef; data: SectionAnswers }) {
     const shown = def.fields.filter((d) => (data.details[d.name] ?? '') !== '');
     if (!shown.length) return null;
     return (
@@ -875,10 +931,16 @@ function FollowUpSummary({ def, data }: { def: FollowUpDef; data: SectionAnswers
                 return (
                     <div key={d.name} className={`${nested ? 'col-12' : FIELD_COL} mt-1`}>
                         <div className="text-muted small fw-normal">{d.name}</div>
-                        <div>{d.type === 'date' ? formatDate(v) : v}</div>
+                        <div>
+                            {d.type === 'date' ? formatDate(v)
+                                : d.type === 'checkbox' ? parseList(v).join(', ')
+                                    : d.type === 'file' ? <FileLink appUrl={appUrl} value={v} />
+                                        : d.type === 'declaration' ? 'Accepted'
+                                            : v}
+                        </div>
                         {nested && (
                             <div className="ps-3 ms-1" style={{ borderLeft: '2px solid #e5e0f5' }}>
-                                <FollowUpSummary def={nested} data={data.more?.[d.name] ?? { details: {} }} />
+                                <FollowUpSummary appUrl={appUrl} def={nested} data={data.more?.[d.name] ?? { details: {} }} />
                             </div>
                         )}
                     </div>
@@ -949,8 +1011,8 @@ function FileInput({ appUrl, id, value, invalid, onChange }: {
     return (
         <div>
             {file ? (
-                <div className={`d-flex align-items-center justify-content-between gap-2 form-control ${invalid ? 'is-invalid' : ''}`} style={{ minHeight: 42 }}>
-                    <span className="text-truncate"><FileLink appUrl={appUrl} value={value} /></span>
+                <div className={`af-file-chip d-flex align-items-center justify-content-between gap-2 form-control ${invalid ? 'is-invalid' : ''}`} style={{ minHeight: 42 }}>
+                    <span className="text-truncate af-file-name"><FileLink appUrl={appUrl} value={value} /></span>
                     <span className="d-flex gap-2 flex-shrink-0">
                         <button type="button" className="btn btn-link btn-sm p-0" onClick={() => inputRef.current?.click()} disabled={uploading}>Replace</button>
                         <button type="button" className="btn btn-link btn-sm p-0 text-danger" onClick={() => onChange('')}>Remove</button>

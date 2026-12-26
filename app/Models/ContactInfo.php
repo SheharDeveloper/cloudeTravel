@@ -18,6 +18,7 @@ class ContactInfo extends Model
         'owner_id',
         'email',
         'phone',
+        'whatsapp',
         'location',
         'address',
         'facebook_url',

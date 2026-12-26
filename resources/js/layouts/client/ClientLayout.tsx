@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Head, router, usePage } from '@inertiajs/react';
 import SidebarTopbarControls from '@/components/sidebar/SidebarTopbarControls';
 import { applySidebarPrefs, type NavSection, type SidebarPrefs } from '@/lib/sidebarPrefs';
@@ -27,7 +27,9 @@ const OVERLAY_BELOW = 1024;
 
 // The dashboard theme reads these attributes from <body>
 function applyBodyAttrs() {
-    const small = window.innerWidth < OVERLAY_BELOW;
+    // The media query follows the device width; innerWidth grows on phones when
+    // something on the page is wider than the screen
+    const small = window.matchMedia(`(max-width: ${OVERLAY_BELOW - 0.02}px)`).matches;
     const attrs: Record<string, string> = {
         'data-theme-version': 'light',
         'data-bs-theme': 'light',
@@ -63,6 +65,31 @@ export default function ClientLayout({ title, children }: { title: string; child
         return () => window.removeEventListener('resize', applyBodyAttrs);
     }, []);
 
+    // On phones each table row shows as a card: every cell is labelled with its
+    // column heading (data-label). Tabs and refreshed lists add tables later, so watch.
+    const contentRef = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        const root = contentRef.current;
+        if (!root) return;
+        const label = () => {
+            root.querySelectorAll<HTMLTableElement>('table.table:not(.no-stack)').forEach((table) => {
+                const heads = [...table.querySelectorAll('thead tr:first-child > th')].map((th) => (th as HTMLElement).innerText.trim());
+                if (heads.length === 0) return;
+                if (!table.classList.contains('client-stack')) table.classList.add('client-stack');
+                table.querySelectorAll('tbody > tr').forEach((tr) => {
+                    [...tr.children].forEach((td, i) => {
+                        const text = heads[i] ?? '';
+                        if (td.getAttribute('data-label') !== text) td.setAttribute('data-label', text);
+                    });
+                });
+            });
+        };
+        label();
+        const observer = new MutationObserver(label);
+        observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+        return () => observer.disconnect();
+    }, []);
+
     const logout = () => router.post('/client/logout');
 
     return (
@@ -77,6 +104,102 @@ export default function ClientLayout({ title, children }: { title: string; child
                 .client-user { display: flex; align-items: center; gap: 10px; }
                 .client-user .avatar-initial { width: 38px; height: 38px; border-radius: 50%; background: var(--primary, #452B90); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; }
                 @media (max-width: 575px) { .client-user .client-user-text { display: none; } }
+
+                /* ---- Phones and small tablets ---- */
+                @media (max-width: 767.98px) {
+                    .client-portal .container-fluid { padding-left: 12px; padding-right: 12px; }
+                    .client-portal .page-title { padding: 10px 4px; margin-bottom: 10px; }
+                    .client-portal .page-title .breadcrumb { flex-wrap: wrap; row-gap: 2px; }
+                    .client-portal .page-title h1 { font-size: 17px; }
+                    .client-portal .card-body { padding: 14px; }
+
+                    /* Tabs (Payment Receipt, Fill Application…) wrap instead of running off screen */
+                    .client-portal .nav-scroll { flex-wrap: wrap !important; overflow: visible !important; column-gap: 14px !important; row-gap: 0; padding-left: 12px !important; padding-right: 12px !important; }
+                    .client-portal .nav-scroll .nav-link { padding-top: 10px !important; padding-bottom: 10px !important; white-space: nowrap; }
+
+                    /* Application header: status, date and invoice sit under the name, left aligned */
+                    .client-portal .card.rounded-0 > .card-body > .d-flex > .text-end { text-align: left !important; width: 100%; }
+
+                    /* Tables become one card per row, each cell labelled with its column */
+                    .client-portal table.client-stack { min-width: 0 !important; border: 0; }
+                    .client-portal table.client-stack thead { display: none; }
+                    .client-portal table.client-stack,
+                    .client-portal table.client-stack tbody,
+                    .client-portal table.client-stack tr,
+                    .client-portal table.client-stack td { display: block; width: 100% !important; max-width: none !important; }
+                    .client-portal table.client-stack tr { border: 1px solid #e7e7ef; border-radius: 10px; margin-bottom: 12px; padding: 6px 12px; background: #fff; }
+                    .client-portal table.client-stack tbody tr:hover > * { --bs-table-accent-bg: transparent; }
+                    .client-portal table.client-stack td { position: relative; min-height: 36px; padding: 8px 0 8px 42% !important; border: 0; border-bottom: 1px dashed #eee; text-align: right !important; white-space: normal !important; word-break: break-word; }
+                    .client-portal table.client-stack td:last-child { border-bottom: 0; }
+                    .client-portal table.client-stack td::before { content: attr(data-label); position: absolute; left: 0; top: 9px; width: 40%; text-align: left; font-weight: 600; color: #6c757d; font-size: 12px; line-height: 1.3; }
+                    .client-portal table.client-stack td[data-label=""],
+                    .client-portal table.client-stack td[colspan] { padding-left: 0 !important; text-align: center !important; }
+                    .client-portal table.client-stack td[data-label=""]::before,
+                    .client-portal table.client-stack td[colspan]::before { display: none; }
+                    .client-portal .pagination { flex-wrap: wrap; justify-content: center !important; }
+
+                    /* Upload Document: each document is a card — name on top, status and file
+                       under it (label above the value), full-width upload button */
+                    .client-portal table.app-docs-table.client-stack tr { padding: 12px 14px; }
+                    .client-portal table.app-docs-table.client-stack td { padding: 6px 0 !important; text-align: left !important; border-bottom: 0; min-height: 0; }
+                    .client-portal table.app-docs-table.client-stack td::before { position: static; display: block; width: auto; margin-bottom: 3px; font-size: 11px; text-transform: uppercase; letter-spacing: .4px; }
+                    .client-portal table.app-docs-table.client-stack td:nth-child(1) { display: none; }
+                    .client-portal table.app-docs-table.client-stack td:nth-child(2) { padding-bottom: 10px !important; margin-bottom: 4px; border-bottom: 1px solid #eee; }
+                    .client-portal table.app-docs-table.client-stack td:nth-child(2)::before,
+                    .client-portal table.app-docs-table.client-stack td:last-child::before { display: none; }
+                    .client-portal table.app-docs-table.client-stack td:nth-child(2) .fw-semibold { font-size: 15px; }
+                    .client-portal table.app-docs-table.client-stack td:last-child { padding-top: 10px !important; }
+                    .client-portal table.app-docs-table.client-stack td:last-child > div { display: flex; flex-wrap: wrap; gap: 8px; }
+                    .client-portal table.app-docs-table.client-stack td:last-child .btn { flex: 1 1 auto; margin: 0 !important; padding-top: 9px; padding-bottom: 9px; }
+                    .client-portal .card-header:has(+ .card-body .app-docs-table) .btn { padding: 4px 10px; }
+
+                    /* Conversation: wider bubbles, a taller message area, big Send button */
+                    .client-portal .booking-chat .card-header { padding: 12px 14px; gap: 8px; }
+                    .client-portal .booking-chat .card-header .card-title { font-size: 15px; line-height: 1.4; }
+                    .client-portal .booking-chat .chat-list { padding: 12px 10px; max-height: 62vh !important; }
+                    .client-portal .booking-chat .chat-bubble { max-width: 88% !important; min-width: 0 !important; padding: 10px 12px !important; }
+                    .client-portal .booking-chat .card-footer { padding: 10px; }
+                    .client-portal .booking-chat .card-footer textarea { font-size: 16px; }
+                    .client-portal .booking-chat .chat-actions { flex-wrap: nowrap !important; }
+                    .client-portal .booking-chat .chat-actions > .btn { flex: 0 0 auto; padding: 8px 22px; }
+                    .client-portal .booking-chat .chat-actions > div { flex: 1 1 0; }
+                    .client-portal .booking-chat .chat-actions > div > .btn { padding-top: 8px; padding-bottom: 8px; }
+
+                    /* Fill Application */
+                    .client-portal .form-control, .client-portal .form-select { font-size: 16px; } /* no iPhone zoom on focus */
+                    .client-portal .card-header { flex-wrap: wrap; gap: 8px; }
+                    .client-portal .af-followup { padding: 10px !important; }
+                    .client-portal .af-followup .af-followup { padding: 8px !important; }
+                    .client-portal .af-followup .row { --bs-gutter-x: 0.75rem; }
+                    .client-portal .af-file-chip { flex-wrap: wrap; height: auto; row-gap: 4px; }
+                    .client-portal .af-file-name { flex: 1 1 100%; white-space: normal !important; overflow: visible !important; word-break: break-all; }
+                    .client-portal .af-step-actions { padding: 12px 14px !important; }
+                    .client-portal .af-step-actions > div { flex: 1 1 100%; flex-wrap: wrap; }
+                    .client-portal .af-step-actions > div > .btn { flex: 1 1 0; padding-top: 9px; padding-bottom: 9px; white-space: nowrap; }
+                    .client-portal .af-step-actions .af-next { width: 100%; justify-content: center; text-align: center; }
+
+                    /* Text a step larger on phones (the dashboard theme's sizes are small); desktop unchanged */
+                    .client-portal { font-size: 15px; }
+                    .client-portal .page-title h1 { font-size: 19px; }
+                    .client-portal .page-title .breadcrumb-item { font-size: 13.5px; }
+                    .client-portal .card-title, .client-portal .card-header h4, .client-portal .card-header h5 { font-size: 17px; }
+                    .client-portal p, .client-portal li, .client-portal td, .client-portal th,
+                    .client-portal .list-group-item, .client-portal .alert { font-size: 15px; }
+                    .client-portal small, .client-portal .small, .client-portal .text-muted.small { font-size: 13px !important; }
+                    .client-portal label, .client-portal .form-label { font-size: 14px; }
+                    .client-portal .btn { font-size: 15px; }
+                    .client-portal .btn-sm { font-size: 14px; }
+                    .client-portal .badge { font-size: 12.5px; }
+                    .client-portal .nav-scroll .nav-link { font-size: 15px; }
+                    .client-portal table.client-stack td::before { font-size: 13px; }
+                    .client-portal table.app-docs-table.client-stack td::before { font-size: 12px; }
+                    .client-portal table.app-docs-table.client-stack td:nth-child(2) .fw-semibold { font-size: 16px; }
+                    .client-portal .booking-chat .card-header .card-title { font-size: 16px; }
+                    .client-portal .booking-chat .chat-bubble { font-size: 15px; }
+                    .header .header-left h5 { font-size: 16px; }
+                    .deznav .metismenu > li > a .nav-text { font-size: 15.5px; }
+                    .deznav .metismenu .menu-title { font-size: 12.5px; }
+                }
             `}</style>
 
             <div id="main-wrapper" className={`show ${folded ? 'menu-toggle' : ''}`}>
@@ -147,7 +270,7 @@ export default function ClientLayout({ title, children }: { title: string; child
                 </div>
 
                 {/* Page */}
-                <div className="content-body">
+                <div className="content-body client-portal" ref={contentRef}>
                     <div className="container-fluid">
                         <div className="page-title">
                             <nav aria-label="breadcrumb">
