@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Head, router, usePage } from '@inertiajs/react';
 import { ProtectedRoute } from '@/lib/ProtectedRoute';
 import DatePicker from '@/components/DatePicker';
+import FinanceDashboard, { DASHBOARD_STYLES, type DashboardData } from '@/components/finance/FinanceDashboard';
 
 type Figures = { count: number; total: number; paid: number; outstanding: number; refunded: number };
 type Totals = Figures & { discount_given: number; void: number; trade_outstanding: number; statuses: Record<string, number> };
@@ -33,7 +34,8 @@ type PassbookRow = {
 };
 type Passbook = { opening: number; total_in: number; total_out: number; closing: number; rows: PassbookRow[] };
 type Paginated<T> = { data: T[]; total: number; from: number | null; to: number | null; current_page: number; last_page: number; links: { url: string | null; label: string; active: boolean }[] };
-type Filters = { start: string | null; end: string | null; search: string; billed_to: string; payment_status: string; currency: string | null; per_page: number; tab: 'invoices' | 'passbook' };
+type Filters = { start: string | null; end: string | null; search: string; billed_to: string; payment_status: string; currency: string | null; per_page: number; tab: Tab };
+type Tab = 'dashboard' | 'invoices' | 'passbook' | 'expenses';
 
 interface Props {
     currencies: Currency[];
@@ -42,6 +44,8 @@ interface Props {
     profit: Profit;
     invoices: Paginated<InvoiceRow> | null;
     passbook: Passbook | null;
+    // Dashboard tab only
+    dashboard: DashboardData | null;
     filters: Filters;
     paymentStatuses: Record<string, string>;
     // true: the superadmin (CloudTravel's own invoices); false: an agency (its own)
@@ -90,7 +94,7 @@ const toQuery = (f: Partial<Filters>) =>
  * and out with the running balance; expenses and income are added here.
  */
 export default function FinanceIndex() {
-    const { currencies, overview, profit, invoices, passbook, filters, paymentStatuses, isPlatform, canManage, expenseCategories, incomeCategories, paymentModes } = usePage().props as unknown as Props;
+    const { currencies, overview, profit, invoices, passbook, dashboard, filters, paymentStatuses, isPlatform, canManage, expenseCategories, incomeCategories, paymentModes } = usePage().props as unknown as Props;
     const [form, setForm] = useState({ start: filters.start ?? '', end: filters.end ?? '', search: filters.search ?? '' });
     const [entry, setEntry] = useState<EntryForm | null>(null);
     const [errors, setErrors] = useState<Record<string, string>>({});
@@ -100,12 +104,12 @@ export default function FinanceIndex() {
 
     const go = (changes: Partial<Filters>) => {
         const next = { ...filters, ...form, ...changes };
-        if (next.tab === 'invoices') delete (next as Partial<Filters>).tab;
+        if (next.tab === 'dashboard') delete (next as Partial<Filters>).tab;
         router.get('/admin/finance', Object.fromEntries(new URLSearchParams(toQuery(next))), { preserveState: true, preserveScroll: true, replace: true });
     };
     const clear = () => {
         setForm({ start: '', end: '', search: '' });
-        router.get('/admin/finance', { ...(filters.currency ? { currency: filters.currency } : {}), ...(filters.tab === 'passbook' ? { tab: 'passbook' } : {}) }, { preserveScroll: true });
+        router.get('/admin/finance', { ...(filters.currency ? { currency: filters.currency } : {}), ...(filters.tab !== 'dashboard' ? { tab: filters.tab } : {}) }, { preserveScroll: true });
     };
     const hasFilters = !!(filters.start || filters.end || filters.search || filters.billed_to || filters.payment_status);
     const billedToName = overview.billed_to?.find((r) => r.key === filters.billed_to)?.name;
@@ -135,6 +139,8 @@ export default function FinanceIndex() {
             note: `${r.service_name} for ${r.invoice_number}`,
         });
     const [pbFilter, setPbFilter] = useState('all');
+    // Expenses tab: which payments out to show
+    const [expFilter, setExpFilter] = useState('all');
     const pbRows = (passbook?.rows ?? []).filter(PB_FILTERS[pbFilter].match);
     const saveEntry = (e: React.FormEvent) => {
         e.preventDefault();
@@ -212,6 +218,24 @@ export default function FinanceIndex() {
                 </div>
             </div>
 
+            {/* Tabs */}
+            <ul className="nav nav-tabs fin-tabs mb-3">
+                {([
+                    ['dashboard', 'fa-gauge-high', 'Dashboard'],
+                    ['invoices', 'fa-file-invoice', 'Invoices & Profit'],
+                    ['passbook', 'fa-book', 'Passbook'],
+                    ['expenses', 'fa-receipt', 'Expenses'],
+                ] as [Tab, string, string][]).map(([key, icon, label]) => (
+                    <li key={key} className="nav-item">
+                        <button type="button" className={`nav-link ${filters.tab === key ? 'active' : ''}`} onClick={() => go({ tab: key })}>
+                            <i className={`fa ${icon} me-1`}></i>{label}
+                        </button>
+                    </li>
+                ))}
+            </ul>
+
+            {/* Dashboard: invoice totals, profit & loss, then the dashboard */}
+            {filters.tab === 'dashboard' && (<>
             {/* Invoice totals */}
             <div className="row g-3 mb-3">
                 <Stat label="Total Invoiced" value={money(overview.totals.total)} sub={`${overview.totals.count} invoice(s)`} icon="fa-file-invoice" tone="primary" />
@@ -272,6 +296,18 @@ export default function FinanceIndex() {
                 </div>
             </div>
 
+            {dashboard && (
+                <FinanceDashboard
+                    data={dashboard}
+                    categories={profit.by_category}
+                    money={money}
+                    onTab={(tab) => go({ tab })}
+                    canManage={canManage}
+                    onAddExpense={() => openEntry('out')}
+                />
+            )}
+            </>)}
+
             {/* Superadmin: who it billed — its direct clients, then each agency (trade invoices) */}
             {isPlatform && overview.billed_to && filters.tab === 'invoices' && (
                 <div className="card h-auto mb-3">
@@ -323,20 +359,6 @@ export default function FinanceIndex() {
                     </div>
                 </div>
             )}
-
-            {/* Tabs */}
-            <ul className="nav nav-tabs fin-tabs mb-0">
-                <li className="nav-item">
-                    <button type="button" className={`nav-link ${filters.tab === 'invoices' ? 'active' : ''}`} onClick={() => go({ tab: 'invoices' })}>
-                        <i className="fa fa-file-invoice me-1"></i>Invoices &amp; Profit
-                    </button>
-                </li>
-                <li className="nav-item">
-                    <button type="button" className={`nav-link ${filters.tab === 'passbook' ? 'active' : ''}`} onClick={() => go({ tab: 'passbook' })}>
-                        <i className="fa fa-book me-1"></i>Passbook
-                    </button>
-                </li>
-            </ul>
 
             {filters.tab === 'invoices' && invoices && (
                 <div className="card h-auto fin-tab-card">
@@ -553,6 +575,93 @@ export default function FinanceIndex() {
                 </div>
             )}
 
+            {/* Expenses: everything paid out in the period (expenses, embassy fees, vendors, refunds) */}
+            {filters.tab === 'expenses' && passbook && (() => {
+                const out = passbook.rows.filter((r) => r.out > 0);
+                const shown = out.filter((r) => expFilter === 'all' || r.kind === expFilter);
+                const byKind = (k: string) => out.filter((r) => r.kind === k).reduce((s, r) => s + r.out, 0);
+                const total = out.reduce((s, r) => s + r.out, 0);
+                const kinds: [string, string, string, string][] = [
+                    ['expense', 'Expenses', 'fa-receipt', 'danger'],
+                    ['embassy', 'Embassy fees', 'fa-passport', 'warning'],
+                    ['vendor', 'Vendors / suppliers', 'fa-handshake', 'info'],
+                    ['refund', 'Refunds to clients', 'fa-rotate-left', 'secondary'],
+                ];
+                return (
+                    <>
+                        <div className="row g-3 mb-3">
+                            <Stat label="Total money out" value={money(total)} sub={`${out.length} payment(s)`} icon="fa-arrow-up" tone="dark" />
+                            {kinds.map(([k, label, icon, tone]) => (
+                                <Stat key={k} label={label} value={money(byKind(k))} sub={`${out.filter((r) => r.kind === k).length} payment(s)`} icon={icon} tone={tone} />
+                            ))}
+                        </div>
+                        {profit.by_category.length > 0 && (
+                            <div className="card h-auto mb-3">
+                                <div className="card-header"><h6 className="card-title mb-0">Expenses by category</h6></div>
+                                <div className="card-body d-flex flex-wrap gap-2">
+                                    {profit.by_category.map((c) => (
+                                        <span key={c.category} className="badge bg-light text-dark border fw-normal fs-6 px-3 py-2">{c.label}: <b>{money(c.amount)}</b> <span className="text-muted">({c.count})</span></span>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+                        <div className="card h-auto fin-tab-card">
+                            <div className="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                <div>
+                                    <h6 className="card-title mb-0">Money out ({filters.currency})</h6>
+                                    <small className="text-muted">Expenses you added, embassy fees and vendor costs (automatic or paid by hand) and refunds.</small>
+                                </div>
+                                <div className="d-flex gap-2 flex-wrap">
+                                    <div className="btn-group btn-group-sm" role="group" aria-label="Show">
+                                        {[['all', 'All'], ...kinds.map(([k, l]) => [k, l])].map(([k, l]) => (
+                                            <button key={k} type="button" className={`btn ${expFilter === k ? 'btn-dark' : 'btn-outline-secondary'}`} onClick={() => setExpFilter(k)}>{l}</button>
+                                        ))}
+                                    </div>
+                                    {canManage && <button type="button" className="btn btn-danger btn-sm" onClick={() => openEntry('out')}><i className="fa fa-minus-circle me-1"></i>Add Expense</button>}
+                                </div>
+                            </div>
+                            <div className="card-body p-0">
+                                <div className="table-responsive">
+                                    <table className="table mb-0 align-middle fin-table fin-passbook">
+                                        <thead>
+                                            <tr><th>Date</th><th>Particulars</th><th>Paid To</th><th>Invoice</th><th className="text-end">Amount</th><th></th></tr>
+                                        </thead>
+                                        <tbody>
+                                            {shown.length === 0 && <tr><td colSpan={6} className="text-center text-muted py-4">Nothing paid out in this period.</td></tr>}
+                                            {shown.map((r) => (
+                                                <tr key={r.key}>
+                                                    <td>{fmtDate(r.date)}</td>
+                                                    <td style={{ whiteSpace: 'normal', minWidth: 220 }}>
+                                                        <i className={`fa ${KIND[r.kind].icon} text-${KIND[r.kind].tone} me-2`}></i>
+                                                        <span className="fw-semibold">{r.title}</span>
+                                                        {r.detail && <div className="small text-muted ms-4">{r.detail}</div>}
+                                                    </td>
+                                                    <td style={{ whiteSpace: 'normal' }}>{r.payee ?? '—'}</td>
+                                                    <td>{r.invoice_uid ? <a href={`/admin/finance/invoices/${r.invoice_uid}`} target="_blank" rel="noreferrer">{r.invoice_number}</a> : '—'}</td>
+                                                    <td className="text-end text-danger fw-semibold">{money(r.out)}</td>
+                                                    <td className="text-end">
+                                                        {canManage && r.entry_uid && (
+                                                            <button type="button" className="btn btn-link btn-sm text-danger p-0" title="Delete entry" onClick={() => deleteEntry(r.entry_uid!)}><i className="fa fa-trash"></i></button>
+                                                        )}
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                        <tfoot>
+                                            <tr className="fin-balance-row fw-bold">
+                                                <td colSpan={4}>Total {expFilter !== 'all' ? `(${kinds.find(([k]) => k === expFilter)?.[1]})` : ''}</td>
+                                                <td className="text-end text-danger">{money(shown.reduce((s, r) => s + r.out, 0))}</td>
+                                                <td></td>
+                                            </tr>
+                                        </tfoot>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </>
+                );
+            })()}
+
             {/* Add expense / income */}
             {entry && (
                 <>
@@ -663,7 +772,7 @@ function PlBox({ label, value, sub, tone = 'primary', strong = false }: { label:
     );
 }
 
-const STYLES = `
+const STYLES = DASHBOARD_STYLES + `
 .fin-table th { white-space: nowrap; font-size: 12px; text-transform: uppercase; color: #475569; }
 .fin-table td { white-space: nowrap; }
 .fin-trade { background: #fffbeb; }
@@ -674,7 +783,7 @@ const STYLES = `
 .fin-pl-strong { background: #f8fafc; }
 .fin-op { align-self: center; font-size: 22px; font-weight: 700; color: #94a3b8; }
 .fin-tabs .nav-link { cursor: pointer; font-weight: 600; }
-.fin-tab-card { border-top-left-radius: 0; }
+.fin-tab-card { }
 .fin-balance-row td { background: #f1f5f9 !important; }
 .fin-passbook tbody tr:not(.fin-balance-row):hover td { background: #f8fafc; }
 `;

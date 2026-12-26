@@ -28,14 +28,16 @@ class FinanceController extends Controller
         $filters = $this->filters($request);
         $perPage = in_array((int) $request->query('per_page'), [10, 25, 50, 100], true) ? (int) $request->query('per_page') : 25;
 
-        $tab = $request->query('tab') === 'passbook' ? 'passbook' : 'invoices';
+        // Dashboard (default), Invoices, Passbook, Expenses
+        $tab = in_array($request->query('tab'), ['invoices', 'passbook', 'expenses'], true) ? $request->query('tab') : 'dashboard';
 
         return Inertia::render('Admin/Finance/Index', [
             'currencies' => $this->finance->currencies($filters),
             'overview' => $this->finance->overview($filters),
             'profit' => $this->finance->profit($filters),
             'invoices' => $tab === 'invoices' ? $this->finance->invoiceList($filters + ['page' => $request->query('page')], $perPage) : null,
-            'passbook' => $tab === 'passbook' ? $this->finance->passbook($filters) : null,
+            'passbook' => in_array($tab, ['passbook', 'expenses'], true) ? $this->finance->passbook($filters) : null,
+            'dashboard' => $tab === 'dashboard' && $filters['currency'] ? $this->finance->dashboard($filters) : null,
             'filters' => $filters + ['per_page' => $perPage, 'tab' => $tab],
             'paymentStatuses' => FinanceService::PAYMENT_STATUSES,
             'isPlatform' => $this->finance->isPlatform(),

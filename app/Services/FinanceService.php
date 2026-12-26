@@ -357,6 +357,124 @@ class FinanceService
         ];
     }
 
+    // ─── Dashboard ──────────────────────────────────────────────────────────
+
+    public const BOOKING_STAGES = ['pending' => 'Pending', 'confirmed' => 'Confirmed', 'processing' => 'Processing', 'completed' => 'Completed', 'cancelled' => 'Cancelled', 'rejected' => 'Rejected'];
+
+    /**
+     * The dashboard (one currency): payment stages and booking stages of the
+     * period's invoices, money in / out month by month, the latest passbook
+     * lines and the largest amounts still owed.
+     */
+    public function dashboard(array $filters): array
+    {
+        $currency = $filters['currency'];
+        $bookings = $this->period($filters)->where('currency_code', $currency)->get();
+
+        // Payment stages: how many invoices, and how much, at each stage
+        $payment = [];
+        foreach (self::PAYMENT_STATUSES as $key => $label) {
+            $payment[$key] = ['key' => $key, 'label' => $label, 'count' => 0, 'total' => 0.0, 'outstanding' => 0.0];
+        }
+        $booking = [];
+        foreach ($bookings as $b) {
+            $status = (string) ($b->status ?: 'pending');
+            $booking[$status] ??= ['key' => $status, 'label' => self::BOOKING_STAGES[$status] ?? ucfirst($status), 'count' => 0];
+            $booking[$status]['count']++;
+            if (in_array($b->status, self::VOID, true)) {
+                continue;
+            }
+            $a = $this->invoices->amounts($b);
+            $p = &$payment[$a['payment_status']];
+            $p['count']++;
+            $p['total'] += $a['total'];
+            $p['outstanding'] += $a['outstanding'];
+            unset($p);
+        }
+        // Booking stages in their usual order, others after
+        $order = array_flip(array_keys(self::BOOKING_STAGES));
+        uasort($booking, fn ($x, $y) => ($order[$x['key']] ?? 99) <=> ($order[$y['key']] ?? 99));
+
+        // Month by month: invoiced (by invoice date) and the passbook's money in / out
+        $months = $this->months($filters);
+        $monthly = array_fill_keys($months, null);
+        foreach ($months as $m) {
+            $monthly[$m] = ['month' => $m, 'invoiced' => 0.0, 'in' => 0.0, 'out' => 0.0];
+        }
+        $allTime = $this->owned()->whereNull('details->combined_invoice')->where('currency_code', $currency)
+            ->whereDate('created_at', '>=', reset($months) . '-01')->get();
+        foreach ($allTime as $b) {
+            $m = $b->created_at?->format('Y-m');
+            if ($m && isset($monthly[$m]) && ! in_array($b->status, self::VOID, true)) {
+                $monthly[$m]['invoiced'] += $this->invoices->amounts($b)['total'];
+            }
+        }
+        // …and the balance carried in from before the first month (for the balance line)
+        $balanceBefore = 0.0;
+        $firstMonth = reset($months);
+        foreach ($this->passbook(['currency' => $currency])['rows'] as $row) {
+            $m = substr($row['date'], 0, 7);
+            if ($m < $firstMonth) {
+                $balanceBefore += $row['in'] - $row['out'];
+            } elseif (isset($monthly[$m])) {
+                $monthly[$m]['in'] += $row['in'];
+                $monthly[$m]['out'] += $row['out'];
+            }
+        }
+        $running = $balanceBefore;
+        foreach ($monthly as $m => $r) {
+            $running += $r['in'] - $r['out'];
+            $monthly[$m]['balance'] = round($running, 2);
+        }
+
+        // The passbook for the period: balance and the latest lines
+        $book = $this->passbook($filters);
+
+        // Largest amounts still owed
+        $owed = $this->filteredRows(['currency' => $currency, 'start' => $filters['start'] ?? null, 'end' => $filters['end'] ?? null])
+            ->filter(fn ($r) => ! $r['void'] && $r['outstanding'] > 0)
+            ->sortByDesc('outstanding')->take(6)
+            ->map(fn ($r) => array_intersect_key($r, array_flip(['uid', 'invoice_number', 'invoice_date', 'billed_to', 'service_name', 'total', 'paid', 'outstanding', 'payment_status'])))
+            ->values()->all();
+
+        $round = fn ($v) => is_float($v) ? round($v, 2) : $v;
+
+        return [
+            'payment_stages' => array_values(array_map(fn ($r) => array_map($round, $r), $payment)),
+            'booking_stages' => array_values($booking),
+            'monthly' => array_values(array_map(fn ($r) => array_map($round, $r), $monthly)),
+            'cash' => ['opening' => $book['opening'], 'in' => $book['total_in'], 'out' => $book['total_out'], 'closing' => $book['closing']],
+            'recent' => array_slice(array_reverse($book['rows']), 0, 8),
+            'balance_before' => round($balanceBefore, 2),
+            // Money out in the period by type (the pie)
+            'out_by_kind' => collect($book['rows'])->where('out', '>', 0)->groupBy('kind')
+                ->map(fn ($g, $kind) => ['kind' => $kind, 'amount' => round((float) $g->sum('out'), 2), 'count' => $g->count()])
+                ->sortByDesc('amount')->values()->all(),
+            'owed' => $owed,
+        ];
+    }
+
+    /** The months the chart shows: the period's (at most the last 12), else the last 12 up to this month. */
+    private function months(array $filters): array
+    {
+        // Immutable dates: every step is reassigned
+        $end = \Carbon\CarbonImmutable::parse($filters['end'] ?? 'now')->startOfMonth();
+        $start = ! empty($filters['start']) ? \Carbon\CarbonImmutable::parse($filters['start'])->startOfMonth() : $end->subMonths(11);
+        if ($start > $end) {
+            $start = $end;
+        }
+        if ($start < $end->subMonths(11)) {
+            $start = $end->subMonths(11);
+        }
+
+        $months = [];
+        for ($m = $start, $i = 0; $m <= $end && $i < 12; $m = $m->addMonth(), $i++) {
+            $months[] = $m->format('Y-m');
+        }
+
+        return $months;
+    }
+
     // ─── Expenses / income (passbook entries) ───────────────────────────────
 
     /** Adds an expense or other income. "Deduct embassy fee": category embassy_fee + the invoice's uid. */
