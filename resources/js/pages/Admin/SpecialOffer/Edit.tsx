@@ -2,7 +2,7 @@ import { ProtectedRoute } from "@/lib/ProtectedRoute";
 import { router, usePage } from "@inertiajs/react";
 import { useState, useEffect, useRef } from "react";
 import { countryService } from "@/services/countryService";
-import SearchableSelect from "@/components/SearchableSelect";
+import CountrySelect from "@/components/CountrySelect";
 
 const PACKAGE_TYPES = ["Flight", "Hotel", "Package", "Visa", "Transportation"];
 const TRANSPORT_TYPES = ["Bus", "Train", "Car", "Flight", "Cruise", "Boat"];
@@ -58,19 +58,10 @@ export default function EditSpecialOffer({ offer, currency }: EditProps) {
     const [newImages, setNewImages] = useState<File[]>([]);
     const [countries, setCountries] = useState<any[]>([]);
     const [loadingCountries, setLoadingCountries] = useState(true);
-    const [hotelCountrySearch, setHotelCountrySearch] = useState('');
-    const [showHotelCountryDropdown, setShowHotelCountryDropdown] = useState(false);
-    const hotelCountryRef = useRef<HTMLDivElement>(null);
     const { visas } = usePage().props as unknown as { visas?: any[] };
     const visaTypesList: any[] = visas ?? [];
-    const [visaDestinationSearch, setVisaDestinationSearch] = useState('');
-    const [visaPassportSearch, setVisaPassportSearch] = useState('');
     const [visaTypeSearch, setVisaTypeSearch] = useState('');
-    const [showVisaDestinationDropdown, setShowVisaDestinationDropdown] = useState(false);
-    const [showVisaPassportDropdown, setShowVisaPassportDropdown] = useState(false);
     const [showVisaTypeDropdown, setShowVisaTypeDropdown] = useState(false);
-    const visaDestinationRef = useRef<HTMLDivElement>(null);
-    const visaPassportRef = useRef<HTMLDivElement>(null);
     const visaTypeRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
@@ -92,15 +83,6 @@ export default function EditSpecialOffer({ offer, currency }: EditProps) {
 
     useEffect(() => {
         const handleClickOutside = (event: MouseEvent) => {
-            if (hotelCountryRef.current && !hotelCountryRef.current.contains(event.target as Node)) {
-                setShowHotelCountryDropdown(false);
-            }
-            if (visaDestinationRef.current && !visaDestinationRef.current.contains(event.target as Node)) {
-                setShowVisaDestinationDropdown(false);
-            }
-            if (visaPassportRef.current && !visaPassportRef.current.contains(event.target as Node)) {
-                setShowVisaPassportDropdown(false);
-            }
             if (visaTypeRef.current && !visaTypeRef.current.contains(event.target as Node)) {
                 setShowVisaTypeDropdown(false);
             }
@@ -109,11 +91,25 @@ export default function EditSpecialOffer({ offer, currency }: EditProps) {
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, []);
 
-    const filterCountries = (search: string) => {
-        if (!search || !countries.length) return countries;
-        return countries.filter(country =>
-            country.code.toLowerCase().includes(search.toLowerCase()) ||
-            country.name.toLowerCase().includes(search.toLowerCase())
+    // The country box (flag, name and code) with the list from the country API.
+    // Flights keep the country's name, the other types its code.
+    const countryField = (label: string, name: string, keep: 'name' | 'code' = 'code') => {
+        const saved: string = (formData as any)[name] || '';
+        return (
+            <div className="mb-3">
+                <label className="form-label" htmlFor={name}>{label}</label>
+                <CountrySelect
+                    id={name}
+                    value={countries.find((c: any) => c.code === saved)?.name ?? saved}
+                    onChange={(picked) => setFormData(prev => ({
+                        ...prev,
+                        [name]: keep === 'name' ? picked : countries.find((c: any) => c.name === picked)?.code ?? '',
+                    }))}
+                    countries={countries.map((c: any, i) => ({ id: i, countryCode: c.code, countryName: c.name, flag_url: c.flag_url }))}
+                    placeholder={loadingCountries ? 'Loading countries...' : 'Search country...'}
+                    regularSize
+                />
+            </div>
         );
     };
 
@@ -320,26 +316,10 @@ export default function EditSpecialOffer({ offer, currency }: EditProps) {
                                     {formData.type === "Flight" && (
                                         <div className="row">
                                             <div className="col-md-6">
-                                                <SearchableSelect
-                                                    label="Origin"
-                                                    name="flight_origin"
-                                                    value={formData.flight_origin || ""}
-                                                    onChange={handleChange}
-                                                    options={countries}
-                                                    placeholder="Search origin country..."
-                                                    disabled={loadingCountries}
-                                                />
+                                                {countryField('Origin', 'flight_origin', 'name')}
                                             </div>
                                             <div className="col-md-6">
-                                                <SearchableSelect
-                                                    label="Destination"
-                                                    name="flight_destination"
-                                                    value={formData.flight_destination || ""}
-                                                    onChange={handleChange}
-                                                    options={countries}
-                                                    placeholder="Search destination country..."
-                                                    disabled={loadingCountries}
-                                                />
+                                                {countryField('Destination', 'flight_destination', 'name')}
                                             </div>
                                         </div>
                                     )}
@@ -386,51 +366,7 @@ export default function EditSpecialOffer({ offer, currency }: EditProps) {
                                     {formData.type === "Hotel" && (
                                         <div className="row">
                                             <div className="col-md-6">
-                                                <div ref={hotelCountryRef} style={{ position: 'relative', width: '100%', marginBottom: '0.8rem' }}>
-                                                    <label className="form-label">Country</label>
-                                                    <div style={{ position: 'absolute', left: '12px', top: 'calc(50% + 20px)', transform: 'translateY(-50%)', fontSize: '13px', color: '#999', pointerEvents: 'none', zIndex: 5 }}>
-                                                        <i className="fa fa-map-marker"></i>
-                                                    </div>
-                                                    <input
-                                                        type="text"
-                                                        className="form-control"
-                                                        placeholder="Search country..."
-                                                        value={formData.hotel_country ? `${countries.find((c: any) => c.code === formData.hotel_country)?.code} - ${countries.find((c: any) => c.code === formData.hotel_country)?.name}` : hotelCountrySearch}
-                                                        onChange={(e) => {
-                                                            setHotelCountrySearch(e.target.value);
-                                                            setFormData(prev => ({ ...prev, hotel_country: '' }));
-                                                            setShowHotelCountryDropdown(true);
-                                                        }}
-                                                        onFocus={() => {
-                                                            setShowHotelCountryDropdown(true);
-                                                        }}
-                                                        style={{ paddingLeft: '40px', width: '100%' }}
-                                                        disabled={loadingCountries}
-                                                    />
-                                                    {showHotelCountryDropdown && (
-                                                        <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, marginTop: '6px', background: '#fff', borderRadius: '6px', boxShadow: '0 4px 16px rgba(0,0,0,.12)', zIndex: 100, maxHeight: '200px', overflowY: 'auto' }}>
-                                                            {filterCountries(hotelCountrySearch).length > 0 ? (
-                                                                filterCountries(hotelCountrySearch).map(country => (
-                                                                    <div
-                                                                        key={country.code}
-                                                                        onClick={() => {
-                                                                            setFormData(prev => ({ ...prev, hotel_country: country.code }));
-                                                                            setHotelCountrySearch('');
-                                                                            setShowHotelCountryDropdown(false);
-                                                                        }}
-                                                                        style={{ padding: '12px 12px', borderBottom: '1px solid #f0f0f0', cursor: 'pointer', fontSize: '13px', color: '#000000', transition: 'background 0.2s' }}
-                                                                        onMouseEnter={(e) => e.currentTarget.style.background = '#f9f9f9'}
-                                                                        onMouseLeave={(e) => e.currentTarget.style.background = '#fff'}
-                                                                    >
-                                                                        <strong>{country.code}</strong> - {country.name}
-                                                                    </div>
-                                                                ))
-                                                            ) : (
-                                                                <div style={{ padding: '12px', color: '#000000', fontSize: '13px', textAlign: 'center' }}>No countries found</div>
-                                                            )}
-                                                        </div>
-                                                    )}
-                                                </div>
+                                                {countryField('Country', 'hotel_country')}
                                             </div>
                                             <div className="col-md-6">
                                                 <div className="mb-3">
@@ -459,94 +395,10 @@ export default function EditSpecialOffer({ offer, currency }: EditProps) {
                                 </div>
                                 <div className="card-body">
                                     {/* Destination Country */}
-                                    <div ref={visaDestinationRef} style={{ position: 'relative', width: '100%', marginBottom: '0.8rem' }}>
-                                        <label className="form-label">Destination Country</label>
-                                        <div style={{ position: 'absolute', left: '12px', top: 'calc(50% + 20px)', transform: 'translateY(-50%)', fontSize: '13px', color: '#999', pointerEvents: 'none', zIndex: 5 }}>
-                                            <i className="fa fa-globe"></i>
-                                        </div>
-                                        <input
-                                            type="text"
-                                            className="form-control"
-                                            placeholder="Search destination country..."
-                                            value={formData.visa_destination_country ? `${countries.find((c: any) => c.code === formData.visa_destination_country)?.code} - ${countries.find((c: any) => c.code === formData.visa_destination_country)?.name}` : visaDestinationSearch}
-                                            onChange={(e) => {
-                                                setVisaDestinationSearch(e.target.value);
-                                                setFormData(prev => ({ ...prev, visa_destination_country: '' }));
-                                                setShowVisaDestinationDropdown(true);
-                                            }}
-                                            onFocus={() => setShowVisaDestinationDropdown(true)}
-                                            style={{ paddingLeft: '40px', width: '100%' }}
-                                            disabled={loadingCountries}
-                                        />
-                                        {showVisaDestinationDropdown && (
-                                            <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, marginTop: '6px', background: '#fff', borderRadius: '6px', boxShadow: '0 4px 16px rgba(0,0,0,.12)', zIndex: 100, maxHeight: '200px', overflowY: 'auto' }}>
-                                                {filterCountries(visaDestinationSearch).length > 0 ? (
-                                                    filterCountries(visaDestinationSearch).map(country => (
-                                                        <div
-                                                            key={country.code}
-                                                            onClick={() => {
-                                                                setFormData(prev => ({ ...prev, visa_destination_country: country.code }));
-                                                                setVisaDestinationSearch('');
-                                                                setShowVisaDestinationDropdown(false);
-                                                            }}
-                                                            style={{ padding: '12px 12px', borderBottom: '1px solid #f0f0f0', cursor: 'pointer', fontSize: '13px', color: '#000000', transition: 'background 0.2s' }}
-                                                            onMouseEnter={(e) => e.currentTarget.style.background = '#f9f9f9'}
-                                                            onMouseLeave={(e) => e.currentTarget.style.background = '#fff'}
-                                                        >
-                                                            <strong>{country.code}</strong> - {country.name}
-                                                        </div>
-                                                    ))
-                                                ) : (
-                                                    <div style={{ padding: '12px', color: '#000000', fontSize: '13px', textAlign: 'center' }}>No countries found</div>
-                                                )}
-                                            </div>
-                                        )}
-                                    </div>
+                                    {countryField('Destination Country', 'visa_destination_country')}
 
                                     {/* Passport Country */}
-                                    <div ref={visaPassportRef} style={{ position: 'relative', width: '100%', marginBottom: '0.8rem' }}>
-                                        <label className="form-label">Passport Country</label>
-                                        <div style={{ position: 'absolute', left: '12px', top: 'calc(50% + 20px)', transform: 'translateY(-50%)', fontSize: '13px', color: '#999', pointerEvents: 'none', zIndex: 5 }}>
-                                            <i className="fa fa-passport"></i>
-                                        </div>
-                                        <input
-                                            type="text"
-                                            className="form-control"
-                                            placeholder="Search passport country..."
-                                            value={formData.visa_passport_country ? `${countries.find((c: any) => c.code === formData.visa_passport_country)?.code} - ${countries.find((c: any) => c.code === formData.visa_passport_country)?.name}` : visaPassportSearch}
-                                            onChange={(e) => {
-                                                setVisaPassportSearch(e.target.value);
-                                                setFormData(prev => ({ ...prev, visa_passport_country: '' }));
-                                                setShowVisaPassportDropdown(true);
-                                            }}
-                                            onFocus={() => setShowVisaPassportDropdown(true)}
-                                            style={{ paddingLeft: '40px', width: '100%' }}
-                                            disabled={loadingCountries}
-                                        />
-                                        {showVisaPassportDropdown && (
-                                            <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, marginTop: '6px', background: '#fff', borderRadius: '6px', boxShadow: '0 4px 16px rgba(0,0,0,.12)', zIndex: 100, maxHeight: '200px', overflowY: 'auto' }}>
-                                                {filterCountries(visaPassportSearch).length > 0 ? (
-                                                    filterCountries(visaPassportSearch).map(country => (
-                                                        <div
-                                                            key={country.code}
-                                                            onClick={() => {
-                                                                setFormData(prev => ({ ...prev, visa_passport_country: country.code }));
-                                                                setVisaPassportSearch('');
-                                                                setShowVisaPassportDropdown(false);
-                                                            }}
-                                                            style={{ padding: '12px 12px', borderBottom: '1px solid #f0f0f0', cursor: 'pointer', fontSize: '13px', color: '#000000', transition: 'background 0.2s' }}
-                                                            onMouseEnter={(e) => e.currentTarget.style.background = '#f9f9f9'}
-                                                            onMouseLeave={(e) => e.currentTarget.style.background = '#fff'}
-                                                        >
-                                                            <strong>{country.code}</strong> - {country.name}
-                                                        </div>
-                                                    ))
-                                                ) : (
-                                                    <div style={{ padding: '12px', color: '#000000', fontSize: '13px', textAlign: 'center' }}>No countries found</div>
-                                                )}
-                                            </div>
-                                        )}
-                                    </div>
+                                    {countryField('Passport Country', 'visa_passport_country')}
 
                                     {/* Visa Type */}
                                     <div ref={visaTypeRef} style={{ position: 'relative', width: '100%', marginBottom: '0.8rem' }}>
@@ -604,51 +456,7 @@ export default function EditSpecialOffer({ offer, currency }: EditProps) {
                                 <div className="card-body">
                                     <div className="row">
                                         <div className="col-md-12">
-                                            <div style={{ position: 'relative', width: '100%', marginBottom: '0.8rem' }}>
-                                                <label className="form-label">Country</label>
-                                                <div style={{ position: 'absolute', left: '12px', top: 'calc(50% + 20px)', transform: 'translateY(-50%)', fontSize: '13px', color: '#999', pointerEvents: 'none', zIndex: 5 }}>
-                                                    <i className="fa fa-map-marker"></i>
-                                                </div>
-                                                <input
-                                                    type="text"
-                                                    className="form-control"
-                                                    placeholder="Search country..."
-                                                    value={formData.package_country ? `${countries.find((c: any) => c.code === formData.package_country)?.code} - ${countries.find((c: any) => c.code === formData.package_country)?.name}` : hotelCountrySearch}
-                                                    onChange={(e) => {
-                                                        setHotelCountrySearch(e.target.value);
-                                                        setFormData(prev => ({ ...prev, package_country: '' }));
-                                                        setShowHotelCountryDropdown(true);
-                                                    }}
-                                                    onFocus={() => {
-                                                        setShowHotelCountryDropdown(true);
-                                                    }}
-                                                    style={{ paddingLeft: '40px', width: '100%' }}
-                                                    disabled={loadingCountries}
-                                                />
-                                                {showHotelCountryDropdown && (
-                                                    <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, marginTop: '6px', background: '#fff', borderRadius: '6px', boxShadow: '0 4px 16px rgba(0,0,0,.12)', zIndex: 100, maxHeight: '200px', overflowY: 'auto' }}>
-                                                        {filterCountries(hotelCountrySearch).length > 0 ? (
-                                                            filterCountries(hotelCountrySearch).map(country => (
-                                                                <div
-                                                                    key={country.code}
-                                                                    onClick={() => {
-                                                                        setFormData(prev => ({ ...prev, package_country: country.code }));
-                                                                        setHotelCountrySearch('');
-                                                                        setShowHotelCountryDropdown(false);
-                                                                    }}
-                                                                    style={{ padding: '12px 12px', borderBottom: '1px solid #f0f0f0', cursor: 'pointer', fontSize: '13px', color: '#000000', transition: 'background 0.2s' }}
-                                                                    onMouseEnter={(e) => e.currentTarget.style.background = '#f9f9f9'}
-                                                                    onMouseLeave={(e) => e.currentTarget.style.background = '#fff'}
-                                                                >
-                                                                    <strong>{country.code}</strong> - {country.name}
-                                                                </div>
-                                                            ))
-                                                        ) : (
-                                                            <div style={{ padding: '12px', color: '#000000', fontSize: '13px', textAlign: 'center' }}>No countries found</div>
-                                                        )}
-                                                    </div>
-                                                )}
-                                            </div>
+                                            {countryField('Country', 'package_country')}
                                         </div>
                                     </div>
                                     <div className="form-check mb-3">

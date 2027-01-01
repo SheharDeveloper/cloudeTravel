@@ -39,7 +39,7 @@ function plainText(html?: string | null): string {
         .trim();
 }
 
-export default function Home({ isreviewEnabled, documents: propsDocuments, featuredVisas = [], searchTabs }: { isreviewEnabled: boolean; documents: any[]; featuredVisas?: any[]; searchTabs?: string[] }) {
+export default function Home({ isreviewEnabled, documents: propsDocuments, featuredVisas = [], searchTabs, offersText }: { isreviewEnabled: boolean; documents: any[]; featuredVisas?: any[]; searchTabs?: string[]; offersText?: { title?: string | null; subtitle?: string | null } }) {
     // ========== TAB MANAGEMENT ==========
     // Only the tabs of the services this agency has been given; the tab bar is
     // shown only when there is more than one
@@ -437,10 +437,10 @@ export default function Home({ isreviewEnabled, documents: propsDocuments, featu
                         margin-bottom: 20px !important;
                     }
                     .hero-title {
-                        font-size: 20px !important;
+                        font-size: 26px !important;
                     }
                     .hero-subtitle {
-                        font-size: 11px !important;
+                        font-size: 15px !important;
                     }
                     .booking-form-container {
                         margin-top: 20px !important;
@@ -802,10 +802,10 @@ export default function Home({ isreviewEnabled, documents: propsDocuments, featu
                     </>
                 )}
                 <div key={currentHeroIndex} className="hero-caption" style={{ position: 'relative', zIndex: 2, padding: '0 20px' }}>
-                    <h3 className="hero-title" style={{ fontFamily: "'Playfair Display', serif", fontSize: '30px', fontWeight: 700, color: '#ffffff', marginBottom: '5px', textShadow: '0 2px 12px rgba(0,0,0,.5)' }}>
+                    <h3 className="hero-title" style={{ fontFamily: "'Open Sans', sans-serif", fontSize: '46px', fontWeight: 700, lineHeight: 1.2, color: '#ffffff', marginBottom: '8px', textShadow: '0 2px 12px rgba(0,0,0,.5)' }}>
                         {heroImages[currentHeroIndex]?.title || 'Discover the World with CloudTravel'}
                     </h3>
-                    <p className="hero-subtitle" style={{ color: '#ffffff', fontSize: '13px', marginBottom: '0px', lineHeight: 1.6, textShadow: '0 1px 6px rgba(0,0,0,.5)' }}>
+                    <p className="hero-subtitle" style={{ color: '#ffffff', fontSize: '20px', marginBottom: '0px', lineHeight: 1.6, textShadow: '0 1px 6px rgba(0,0,0,.5)' }}>
                         {heroImages[currentHeroIndex]?.subtitle || 'Book flights, hotels, and visas seamlessly in one platform.'}
                     </p>
                     {heroImages.length > 1 && (
@@ -1177,6 +1177,7 @@ export default function Home({ isreviewEnabled, documents: propsDocuments, featu
                     handleOfferTabChange={handleOfferTabChange}
                     specialOffers={specialOffers}
                     currency={currency}
+                    offersText={offersText}
                 />
             )}
 

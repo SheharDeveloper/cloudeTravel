@@ -18,8 +18,10 @@ const EMPTY: HeroFormData = { title: '', subtitle: '', order: 1, status: 1 };
 
 /** Hero Images: the home page slider's images (Inertia — saved on /admin/hero-image). */
 export default function HeroImageIndex() {
-    const { images, flash, errors } = usePage().props as unknown as {
+    const { images, offersText, flash, errors } = usePage().props as unknown as {
         images: HeroImage[];
+        // null for the superadmin, who has no agency home page
+        offersText?: { title: string | null; subtitle: string | null } | null;
         flash?: { success?: string | null };
         errors?: Record<string, string>;
     };
@@ -32,6 +34,9 @@ export default function HeroImageIndex() {
     const [progress, setProgress] = useState<number | null>(null);
     const [deleteId, setDeleteId] = useState<number | null>(null);
     const [deleting, setDeleting] = useState(false);
+    const [offersTitle, setOffersTitle] = useState(offersText?.title ?? '');
+    const [offersSubtitle, setOffersSubtitle] = useState(offersText?.subtitle ?? '');
+    const [savingText, setSavingText] = useState(false);
 
     useEffect(() => {
         if (flash?.success) toast.success(flash.success, { id: `${flash.success}-${Date.now()}` });
@@ -97,6 +102,15 @@ export default function HeroImageIndex() {
 
     const toggleStatus = (image: HeroImage) => {
         router.put(`/admin/hero-image/${image.id}/status`, {}, { preserveScroll: true });
+    };
+
+    const saveOffersText = (e: React.FormEvent<HTMLFormElement>) => {
+        e.preventDefault();
+        setSavingText(true);
+        router.put('/admin/hero-image/offers-text', { offers_title: offersTitle, offers_subtitle: offersSubtitle }, {
+            preserveScroll: true,
+            onFinish: () => setSavingText(false),
+        });
     };
 
     const confirmDelete = () => {
@@ -219,6 +233,48 @@ export default function HeroImageIndex() {
                     </div>
                 </div>
             </div>
+
+            {offersText && (
+                <div className="card" style={{ height: 'auto' }}>
+                    <div className="card-header border-0">
+                        <div>
+                            <h5 className="card-title mb-0">Offers Section Text</h5>
+                            <small className="text-muted">The heading above the offers on the home page. Leave a box empty to show the standard text.</small>
+                        </div>
+                    </div>
+                    <div className="card-body">
+                        <form onSubmit={saveOffersText}>
+                            <div className="mb-3">
+                                <label className="form-label" htmlFor="offers-title">Heading</label>
+                                <input
+                                    id="offers-title"
+                                    type="text"
+                                    className={`form-control ${errors?.offers_title ? 'is-invalid' : ''}`}
+                                    value={offersTitle}
+                                    onChange={(e) => setOffersTitle(e.target.value)}
+                                    maxLength={255}
+                                    placeholder="Prices are down, summer is on"
+                                />
+                            </div>
+                            <div className="mb-3">
+                                <label className="form-label" htmlFor="offers-subtitle">Small text</label>
+                                <input
+                                    id="offers-subtitle"
+                                    type="text"
+                                    className={`form-control ${errors?.offers_subtitle ? 'is-invalid' : ''}`}
+                                    value={offersSubtitle}
+                                    onChange={(e) => setOffersSubtitle(e.target.value)}
+                                    maxLength={500}
+                                    placeholder="Discover our exclusive featured packages for unforgettable getaways"
+                                />
+                            </div>
+                            <button type="submit" className="btn btn-primary" disabled={savingText}>
+                                {savingText ? 'Saving…' : 'Save Text'}
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            )}
 
             <DeleteConfirmModal
                 show={deleteId !== null}

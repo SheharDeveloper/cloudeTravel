@@ -33,6 +33,25 @@ class SettingsService
         return Setting::set('default_tax_country_id', $countryId);
     }
 
+    /**
+     * The heading and the line under it of the home page's offers section
+     * ("Prices are down, summer is on"), kept for each agency on its own.
+     * Empty = the page shows its standard text.
+     */
+    public function getOffersText(?int $agencyId): array
+    {
+        return [
+            'title' => $agencyId ? Setting::get("offers_title_agency_{$agencyId}") : null,
+            'subtitle' => $agencyId ? Setting::get("offers_subtitle_agency_{$agencyId}") : null,
+        ];
+    }
+
+    public function setOffersText(int $agencyId, ?string $title, ?string $subtitle): void
+    {
+        Setting::set("offers_title_agency_{$agencyId}", trim((string) $title));
+        Setting::set("offers_subtitle_agency_{$agencyId}", trim((string) $subtitle));
+    }
+
     public function getAll()
     {
         return [

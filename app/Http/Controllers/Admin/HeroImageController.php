@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Agency;
 use App\Services\HeroImageService;
+use App\Services\SettingsService;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
@@ -24,15 +26,35 @@ class HeroImageController extends Controller
         'image_url.uploaded' => 'The image could not be uploaded (it may be larger than the server allows).',
     ];
 
-    public function __construct(protected HeroImageService $heroImages)
+    public function __construct(protected HeroImageService $heroImages, protected SettingsService $settings)
     {
     }
 
     public function index()
     {
+        $owner = $this->heroImages->currentOwner();
+
         return Inertia::render('Admin/HeroImage/Index', [
             'images' => $this->heroImages->getAll(),
+            // Only an agency has this text (null for the superadmin: nothing to edit)
+            'offersText' => $owner instanceof Agency ? $this->settings->getOffersText($owner->id) : null,
         ]);
+    }
+
+    /** The heading and text of the home page's offers section ("Prices are down, summer is on"). */
+    public function updateOffersText(Request $request)
+    {
+        $owner = $this->heroImages->currentOwner();
+        abort_unless($owner instanceof Agency, 403);
+
+        $validated = $request->validate([
+            'offers_title' => 'nullable|string|max:255',
+            'offers_subtitle' => 'nullable|string|max:500',
+        ], [], ['offers_title' => 'heading', 'offers_subtitle' => 'small text']);
+
+        $this->settings->setOffersText($owner->id, $validated['offers_title'] ?? null, $validated['offers_subtitle'] ?? null);
+
+        return back()->with('success', 'Home page text updated.');
     }
 
     public function store(Request $request)

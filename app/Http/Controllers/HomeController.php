@@ -24,7 +24,8 @@ class HomeController extends Controller
     {
         // The central (superadmin) domain shows the CloudTravel Partner page;
         // an agency's domain (a tenant resolved for the request) keeps its home page
-        if (! request()->attributes->get('tenant')) {
+        $tenant = request()->attributes->get('tenant');
+        if (! $tenant) {
             return view('partner.landing');
         }
 
@@ -37,6 +38,8 @@ class HomeController extends Controller
             'searchTabs' => $this->searchTabs(),
             'featuredVisas' => $this->visaService->featured(),
             'visas' => $this->visaService->active(),
+            // The offers section's heading and text, as this agency wrote them
+            'offersText' => $this->settingsService->getOffersText(Agency::where('tenant_id', $tenant->id)->value('id')),
         ]);
     }
 

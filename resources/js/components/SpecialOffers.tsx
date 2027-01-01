@@ -25,13 +25,16 @@ interface SpecialOffersProps {
     handleOfferTabChange: (tab: string) => void;
     specialOffers: SpecialOffer[];
     currency: Currency;
+    // The heading and the line under it, set on Admin → Hero Images; empty = the standard text
+    offersText?: { title?: string | null; subtitle?: string | null };
 }
 
 export default function SpecialOffers({
     activeOfferTab,
     handleOfferTabChange,
     specialOffers,
-    currency
+    currency,
+    offersText
 }: SpecialOffersProps) {
 
     const flightOffers = specialOffers.filter(o => o.is_featured && o.type === 'Flight');
@@ -45,13 +48,13 @@ export default function SpecialOffers({
         <section style={{ padding: '50px 20px', background: '#ffffff' }}>
             <div style={{ maxWidth: '1200px', margin: '0 auto' }}>
                 <div style={{ textAlign: 'center', marginBottom: '50px' }}>
-                    <h2 style={{ fontFamily: "'Playfair Display', serif", fontSize: '32px', color: '#000000', marginBottom: '12px' }}>
+                    <h2 style={{ fontFamily: "'Open Sans', sans-serif", fontSize: 'clamp(26px, 4vw, 44px)', fontWeight: 700, lineHeight: 1.25, color: '#000000', marginBottom: '14px' }}>
                         <i className="fa fa-tag" style={{ color: '#000000', marginRight: '10px' }}></i>
-                        Prices are down, summer is on
+                        {offersText?.title || 'Prices are down, summer is on'}
                     </h2>
                     <div style={{ width: '50px', height: '3px', background: '#0499ff', margin: '0 auto 15px' }}></div>
-                    <p style={{ color: '#000000', fontSize: '13px', maxWidth: '600px', margin: '0 auto' }}>
-                        Discover our exclusive featured packages for unforgettable getaways
+                    <p style={{ color: '#000000', fontSize: 'clamp(15px, 1.6vw, 19px)', lineHeight: 1.6, maxWidth: '760px', margin: '0 auto' }}>
+                        {offersText?.subtitle || 'Discover our exclusive featured packages for unforgettable getaways'}
                     </p>
                 </div>
 
