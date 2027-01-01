@@ -43,7 +43,7 @@ class TravelQuoteController extends Controller implements HasMiddleware
     /**
      * Display all travel quotes
      */
-    public function index()
+    public function index(Request $request)
     {
         $travelQuotes = $this->travelQuoteService->getAllQuotes();
         $currencySymbol = config('currency.symbol', '£');
@@ -55,7 +55,21 @@ class TravelQuoteController extends Controller implements HasMiddleware
             'currencyCode' => $currencyCode,
             // The country boxes (hotel, flight route, visa) list these, with flags
             'countries' => $this->countryService->all(),
+            // Bookings → Create Quotation: the enquiry the new quote is filled from
+            'fromBooking' => $request->filled('booking')
+                ? \App\Models\Booking::visibleToViewer()->where('uid', $request->input('booking'))->first()
+                : null,
         ]);
+    }
+
+    /** booking_id sent with a quote: only one of this agency's own enquiries is kept */
+    private function ownBookingId(Request $request): ?int
+    {
+        if (! $request->filled('booking_id')) {
+            return null;
+        }
+
+        return \App\Models\Booking::visibleToViewer()->whereKey($request->integer('booking_id'))->value('id');
     }
 
     /**
@@ -114,7 +128,16 @@ class TravelQuoteController extends Controller implements HasMiddleware
                 $validated['images'] = $imagePaths;
             }
 
+            $validated['booking_id'] = $this->ownBookingId($request);
+
             $this->travelQuoteService->createQuote($validated);
+
+            // Made from an enquiry: back to that booking, where the quote is now listed
+            if ($validated['booking_id']) {
+                $booking = \App\Models\Booking::find($validated['booking_id']);
+
+                return redirect('/admin/bookings/' . $booking->uid)->with('success', 'Travel Quote created successfully');
+            }
 
             return back()->with('success', 'Travel Quote created successfully');
         } catch (\Illuminate\Validation\ValidationException $e) {
@@ -135,6 +158,10 @@ class TravelQuoteController extends Controller implements HasMiddleware
 
         return inertia('Admin/TravelQuote/Show', [
             'travelQuote' => $quote,
+            // The enquiry it was made from (link back to the booking)
+            'booking' => $quote->booking_id
+                ? \App\Models\Booking::visibleToViewer()->whereKey($quote->booking_id)->first(['id', 'uid', 'first_name', 'type', 'status'])
+                : null,
             'feedback' => $feedback,
             // Invoice tab: the customers who accepted, and their invoices once generated
             'invoices' => app(\App\Services\TravelQuote\QuoteInvoiceService::class)->invoicesFor($quote),

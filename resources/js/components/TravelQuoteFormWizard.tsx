@@ -11,6 +11,9 @@ interface WizardProps {
     onSuccess?: () => void;
     currencySymbol?: string;
     initialData?: any;
+    // Bookings → Create Quotation: a new quote's starting values, and the booking it is linked to
+    prefill?: import('@/lib/quoteFromBooking').QuotePrefill | null;
+    bookingId?: number | null;
 }
 
 interface Hotel {
@@ -35,6 +38,8 @@ interface Flight {
     airline: string;
     flightNumber: string;
     route: string;
+    // The day it flies (YYYY-MM-DD); departure and arrival are times
+    date: string;
     departure: string;
     arrival: string;
     duration: string;
@@ -54,6 +59,7 @@ const newFlight = (journeyType: 'outbound' | 'inbound', pairId?: string): Flight
     airline: '',
     flightNumber: '',
     route: '',
+    date: '',
     departure: '',
     arrival: '',
     duration: '',
@@ -120,16 +126,43 @@ interface Transport {
     price: string;
 }
 
+// Made from a booking: only that service's steps (2 Hotels, 3 Flights, 4 Visa, 5 Transport)
+const SERVICE_STEPS: Record<string, number[]> = {
+    hotel: [2],
+    flight: [3],
+    visa: [4],
+    transport: [5],
+    package: [2, 3],
+};
+
+// Made from a booking without a hotel: one date of its own instead of check-in, check-out and nights
+const SERVICE_DATE: Record<string, string> = {
+    flight: 'Flight Booking Date',
+    visa: 'Date of Arrival',
+    transport: 'Pickup Date',
+};
+
 export default function TravelQuoteFormWizard({
     show,
     onClose,
     onSuccess,
     currencySymbol = '£',
-    initialData
+    initialData,
+    prefill,
+    bookingId
 }: WizardProps) {
     const [currentStep, setCurrentStep] = useState(1);
     const totalSteps = 7;
     const isEditing = !!initialData;
+    // No booking, an unknown service, or editing: every step
+    const serviceSteps = !isEditing && prefill ? SERVICE_STEPS[prefill.service] : undefined;
+    const showsStep = (num: number) => !serviceSteps || num === 1 || num >= 6 || serviceSteps.includes(num);
+    // The next (1) or previous (-1) step that is shown
+    const moveStep = (from: number, by: 1 | -1) => {
+        let num = from + by;
+        while (num > 1 && num < totalSteps && !showsStep(num)) num += by;
+        return num;
+    };
 
     const [formData, setFormData] = useState({
         display_name: '',
@@ -166,10 +199,21 @@ export default function TravelQuoteFormWizard({
     const [imagePreviews, setImagePreviews] = useState<string[]>([]);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [errors, setErrors] = useState<Record<string, string>>({});
+    // A quote from a booking, new or being edited; a hotel added to it brings check-in, check-out and nights back
+    const service: string = (isEditing ? initialData.booking_type : prefill?.service) ?? '';
+    const serviceDate: string | undefined = hotels.length === 0 ? SERVICE_DATE[service] : undefined;
 
     useEffect(() => {
         if (show && isEditing && initialData) {
             setCurrentStep(1);
+            // Nothing stays from the quote that was open before
+            setHotels([]);
+            setFlights([]);
+            setTripType('one_way');
+            setVisas([]);
+            setTransports([]);
+            setImages([]);
+            setImagePreviews([]);
 
             // Ensure dates are in YYYY-MM-DD format
             const formatDate = (date: any) => {
@@ -229,6 +273,7 @@ export default function TravelQuoteFormWizard({
                     airline: f.airline || '',
                     flightNumber: f.flightNumber || '',
                     route: f.route || '',
+                    date: f.date || '',
                     departure: f.departure || '',
                     arrival: f.arrival || '',
                     duration: f.duration || '',
@@ -303,8 +348,18 @@ export default function TravelQuoteFormWizard({
             setTransports([]);
             setImages([]);
             setImagePreviews([]);
+
+            // Made from a booking: start from the customer's enquiry
+            if (prefill) {
+                setFormData((current) => ({ ...current, ...prefill.form }));
+                setHotels(prefill.hotels);
+                setFlights(prefill.flights);
+                setTripType(prefill.tripType);
+                setVisas(prefill.visas);
+                setTransports(prefill.transports);
+            }
         }
-    }, [show, isEditing, initialData]);
+    }, [show, isEditing, initialData, prefill]);
 
     const calculateTotal = () => {
         let total = 0;
@@ -360,6 +415,25 @@ export default function TravelQuoteFormWizard({
                 }));
             }
         }
+    };
+
+    // The booking's one date; the outbound flight on that day moves with it
+    const changeServiceDate = (date: string) => {
+        setFlights((current) => current.map((f) => (f.journeyType === 'outbound' && f.date === formData.check_in_date ? { ...f, date } : f)));
+        setFormData((prev) => ({ ...prev, check_in_date: date }));
+    };
+
+    // Every quote is saved with an end date and nights: here they follow from the one date (and a return, if any)
+    const quoteDates = () => {
+        const start = formData.check_in_date;
+        if (!serviceDate) return { end: formData.checkout_date, nights: formData.night };
+        const nextDay = new Date(`${start}T00:00:00Z`);
+        nextDay.setUTCDate(nextDay.getUTCDate() + 1);
+        const lastFlight = flights.map((f) => f.date).filter((d) => d > start).sort().pop();
+        const firstStart = isEditing ? String(initialData.check_in_date ?? '').slice(0, 10) : prefill?.form.check_in_date;
+        const bookedEnd = flights.every((f) => !f.date) && start === firstStart && formData.checkout_date > start ? formData.checkout_date : '';
+        const end = lastFlight || bookedEnd || nextDay.toISOString().slice(0, 10);
+        return { end, nights: String(calculateNights(start, end)) };
     };
 
     const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -439,6 +513,18 @@ export default function TravelQuoteFormWizard({
                     onChange={(route) => updateFlight(flight.id, 'route', route)}
                 />
             </div>
+            <div style={{ gridColumn: '1 / -1', minWidth: 0 }}>
+                <DatePicker
+                    label={flight.journeyType === 'inbound' ? 'Return Date' : 'Departure Date'}
+                    value={flight.date}
+                    onChange={(date) => (serviceDate && flight.journeyType === 'outbound' && flight.date === formData.check_in_date
+                        ? changeServiceDate(date)
+                        : updateFlight(flight.id, 'date', date))}
+                    // A return flight is not before its outbound one
+                    minDate={(flight.journeyType === 'inbound' && flights.find((f) => f.journeyType === 'outbound' && f.pairId === flight.pairId)?.date) || new Date().toISOString().split('T')[0]}
+                    autoSelect={true}
+                />
+            </div>
             <input type="time" placeholder="Departure Time" title="Departure time" value={flight.departure} onChange={(e) => updateFlight(flight.id, 'departure', e.target.value)} style={CELL_INPUT} />
             <input type="time" placeholder="Arrival Time" title="Arrival time" value={flight.arrival} onChange={(e) => updateFlight(flight.id, 'arrival', e.target.value)} style={CELL_INPUT} />
             {showPrice && (
@@ -461,7 +547,7 @@ export default function TravelQuoteFormWizard({
         if (next === tripType) return;
         if (next === 'one_way') {
             // Only the outbound flights stay
-            const inboundWithData = flights.some((f) => f.journeyType === 'inbound' && (f.airline || f.flightNumber || f.route || f.price));
+            const inboundWithData = flights.some((f) => f.journeyType === 'inbound' && (f.airline || f.flightNumber || f.route || f.date || f.price));
             if (inboundWithData && !window.confirm('Switching to One Way removes the inbound (return) flights. Continue?')) return;
             setFlights(flights.filter((f) => f.journeyType === 'outbound').map((f) => ({ ...f, pairId: undefined })));
         } else {
@@ -510,9 +596,9 @@ export default function TravelQuoteFormWizard({
 
         if (step === 1) {
             if (!formData.display_name) newErrors.display_name = 'Display name is required';
-            if (!formData.check_in_date) newErrors.check_in_date = 'Check-in date is required';
-            if (!formData.checkout_date) newErrors.checkout_date = 'Check-out date is required';
-            if (!formData.night) newErrors.night = 'Number of nights is required';
+            if (!formData.check_in_date) newErrors.check_in_date = `${serviceDate ?? 'Check-in date'} is required`;
+            if (!serviceDate && !formData.checkout_date) newErrors.checkout_date = 'Check-out date is required';
+            if (!serviceDate && !formData.night) newErrors.night = 'Number of nights is required';
         }
 
         setErrors(newErrors);
@@ -533,13 +619,13 @@ export default function TravelQuoteFormWizard({
         contentRef.current?.scrollTo({ top: 0 });
         setStepLoading(true);
         window.setTimeout(() => {
-            setCurrentStep((step) => step + 1);
+            setCurrentStep((step) => moveStep(step, 1));
             setStepLoading(false);
         }, 500);
     };
 
     const handlePrevious = () => {
-        setCurrentStep(currentStep - 1);
+        setCurrentStep(moveStep(currentStep, -1));
     };
 
     const handleSubmit = async () => {
@@ -551,8 +637,9 @@ export default function TravelQuoteFormWizard({
 
             formDataToSubmit.append('display_name', formData.display_name);
             formDataToSubmit.append('check_in_date', formData.check_in_date);
-            formDataToSubmit.append('checkout_date', formData.checkout_date);
-            formDataToSubmit.append('night', formData.night);
+            const { end, nights } = quoteDates();
+            formDataToSubmit.append('checkout_date', end);
+            formDataToSubmit.append('night', nights);
             formDataToSubmit.append('expiry_date', formData.expiry_date);
             formDataToSubmit.append('half_board', formData.half_board);
             formDataToSubmit.append('all_inclusive', formData.all_inclusive);
@@ -600,6 +687,7 @@ export default function TravelQuoteFormWizard({
                     airline: f.airline,
                     flightNumber: f.flightNumber,
                     route: f.route,
+                    date: f.date,
                     departure: f.departure,
                     arrival: f.arrival,
                     price: f.price,
@@ -648,7 +736,10 @@ export default function TravelQuoteFormWizard({
                     }
                 });
             } else {
+                if (bookingId) formDataToSubmit.append('booking_id', String(bookingId));
                 router.post('/admin/travel-quote', formDataToSubmit, {
+                    // From a booking: the browser's Back must not open this form again after saving
+                    replace: !!bookingId,
                     onSuccess: () => {
                         toast.success('Travel Quote created successfully');
                         setIsSubmitting(false);
@@ -673,7 +764,7 @@ export default function TravelQuoteFormWizard({
 
     if (!show) return null;
 
-    const steps = [
+    const allSteps = [
         { num: 1, label: 'Basic Info', icon: '📋' },
         { num: 2, label: 'Hotels', icon: '🏨' },
         { num: 3, label: 'Flights', icon: '✈️' },
@@ -682,8 +773,10 @@ export default function TravelQuoteFormWizard({
         { num: 6, label: 'Images', icon: '📸' },
         { num: 7, label: 'Review', icon: '✓' },
     ];
+    const steps = allSteps.filter((s) => showsStep(s.num));
 
-    const progressPercentage = Math.round((currentStep / totalSteps) * 100);
+    const stepPosition = steps.findIndex((s) => s.num === currentStep) + 1;
+    const progressPercentage = Math.round((stepPosition / steps.length) * 100);
 
     return (
         <>
@@ -781,7 +874,7 @@ export default function TravelQuoteFormWizard({
                                         transition: 'all 0.3s ease'
                                     }}
                                 >
-                                    {currentStep > step.num ? '✓' : step.num}
+                                    {currentStep > step.num ? '✓' : idx + 1}
                                 </div>
                                 <div style={{
                                     display: 'flex',
@@ -789,7 +882,7 @@ export default function TravelQuoteFormWizard({
                                     marginLeft: '8px',
                                     minWidth: 0
                                 }}>
-                                    <span style={{ fontSize: '12px', color: '#6b7280', fontWeight: 500 }}>Step {step.num}</span>
+                                    <span style={{ fontSize: '12px', color: '#6b7280', fontWeight: 500 }}>Step {idx + 1}</span>
                                     <span style={{ fontSize: '13px', color: '#1f2937', fontWeight: 600 }}>{step.label}</span>
                                 </div>
 
@@ -842,7 +935,7 @@ export default function TravelQuoteFormWizard({
                                     animation: 'spin 0.8s linear infinite',
                                 }}></span>
                                 <span style={{ fontSize: '14px', fontWeight: 600, color: '#6d28d9' }}>
-                                    Loading {steps.find((s) => s.num === currentStep + 1)?.label ?? 'next step'}…
+                                    Loading {steps.find((s) => s.num === moveStep(currentStep, 1))?.label ?? 'next step'}…
                                 </span>
                             </div>
                         )}
@@ -887,16 +980,16 @@ export default function TravelQuoteFormWizard({
                                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '16px', marginBottom: '24px' }}>
                                     <div>
                                         <DatePicker
-                                            label="Check-in *"
+                                            label={serviceDate ? `${serviceDate} *` : 'Check-in *'}
                                             value={formData.check_in_date}
-                                            onChange={(date) => handleDateChange('check_in_date', date)}
+                                            onChange={(date) => (serviceDate ? changeServiceDate(date) : handleDateChange('check_in_date', date))}
                                             minDate={new Date().toISOString().split('T')[0]}
                                             autoSelect={true}
                                         />
                                         {errors.check_in_date && <p style={{ fontSize: '12px', color: '#ef4444', margin: '4px 0 0' }}>{errors.check_in_date}</p>}
                                     </div>
 
-                                    <div>
+                                    {!serviceDate && <div>
                                         <DatePicker
                                             label="Check-out *"
                                             value={formData.checkout_date}
@@ -905,9 +998,9 @@ export default function TravelQuoteFormWizard({
                                             autoSelect={true}
                                         />
                                         {errors.checkout_date && <p style={{ fontSize: '12px', color: '#ef4444', margin: '4px 0 0' }}>{errors.checkout_date}</p>}
-                                    </div>
+                                    </div>}
 
-                                    <div>
+                                    {!serviceDate && <div>
                                         <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#374151', marginBottom: '8px' }}>Nights *</label>
                                         <input
                                             type="number"
@@ -925,10 +1018,11 @@ export default function TravelQuoteFormWizard({
                                             }}
                                         />
                                         {errors.night && <p style={{ fontSize: '12px', color: '#ef4444', margin: '4px 0 0' }}>{errors.night}</p>}
-                                    </div>
+                                    </div>}
                                 </div>
 
-                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+                                {/* Meals belong to a hotel */}
+                                {!serviceDate && <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
                                     <div>
                                         <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#374151', marginBottom: '8px' }}>Half Board</label>
                                         <select
@@ -953,7 +1047,7 @@ export default function TravelQuoteFormWizard({
                                             <option value="All Inclusive">All Inclusive</option>
                                         </select>
                                     </div>
-                                </div>
+                                </div>}
                             </div>
                         )}
 
@@ -1494,17 +1588,17 @@ export default function TravelQuoteFormWizard({
                                             <p style={{ margin: '4px 0 0', color: '#1f2937', fontWeight: 600 }}>{formData.display_name}</p>
                                         </div>
                                         <div>
-                                            <span style={{ color: '#6b7280', fontWeight: 600 }}>Check-in:</span>
+                                            <span style={{ color: '#6b7280', fontWeight: 600 }}>{serviceDate ?? 'Check-in'}:</span>
                                             <p style={{ margin: '4px 0 0', color: '#1f2937', fontWeight: 600 }}>{formData.check_in_date}</p>
                                         </div>
-                                        <div>
+                                        {!serviceDate && <div>
                                             <span style={{ color: '#6b7280', fontWeight: 600 }}>Check-out:</span>
                                             <p style={{ margin: '4px 0 0', color: '#1f2937', fontWeight: 600 }}>{formData.checkout_date}</p>
-                                        </div>
-                                        <div>
+                                        </div>}
+                                        {!serviceDate && <div>
                                             <span style={{ color: '#6b7280', fontWeight: 600 }}>Nights:</span>
                                             <p style={{ margin: '4px 0 0', color: '#1f2937', fontWeight: 600 }}>{formData.night}</p>
-                                        </div>
+                                        </div>}
                                     </div>
                                 </div>
 
@@ -1515,7 +1609,7 @@ export default function TravelQuoteFormWizard({
                                     gap: '16px',
                                     marginBottom: '24px'
                                 }}>
-                                    <div style={{
+                                    {showsStep(2) && <div style={{
                                         background: '#f0fdf4',
                                         border: '1px solid #dcfce7',
                                         borderRadius: '12px',
@@ -1524,8 +1618,8 @@ export default function TravelQuoteFormWizard({
                                     }}>
                                         <p style={{ fontSize: '12px', color: '#6b7280', margin: '0 0 4px' }}>Hotels</p>
                                         <p style={{ fontSize: '20px', fontWeight: 700, color: '#22c55e', margin: 0 }}>{hotels.length}</p>
-                                    </div>
-                                    <div style={{
+                                    </div>}
+                                    {showsStep(3) && <div style={{
                                         background: '#fef3c7',
                                         border: '1px solid #fde68a',
                                         borderRadius: '12px',
@@ -1534,8 +1628,8 @@ export default function TravelQuoteFormWizard({
                                     }}>
                                         <p style={{ fontSize: '12px', color: '#6b7280', margin: '0 0 4px' }}>Flights</p>
                                         <p style={{ fontSize: '20px', fontWeight: 700, color: '#f59e0b', margin: 0 }}>{flights.length}</p>
-                                    </div>
-                                    <div style={{
+                                    </div>}
+                                    {showsStep(4) && <div style={{
                                         background: '#ecfdf5',
                                         border: '1px solid #d1fae5',
                                         borderRadius: '12px',
@@ -1544,8 +1638,8 @@ export default function TravelQuoteFormWizard({
                                     }}>
                                         <p style={{ fontSize: '12px', color: '#6b7280', margin: '0 0 4px' }}>Visas</p>
                                         <p style={{ fontSize: '20px', fontWeight: 700, color: '#10b981', margin: 0 }}>{visas.length}</p>
-                                    </div>
-                                    <div style={{
+                                    </div>}
+                                    {showsStep(5) && <div style={{
                                         background: '#f3e8ff',
                                         border: '1px solid #e9d5ff',
                                         borderRadius: '12px',
@@ -1554,7 +1648,7 @@ export default function TravelQuoteFormWizard({
                                     }}>
                                         <p style={{ fontSize: '12px', color: '#6b7280', margin: '0 0 4px' }}>Transport</p>
                                         <p style={{ fontSize: '20px', fontWeight: 700, color: '#a855f7', margin: 0 }}>{transports.length}</p>
-                                    </div>
+                                    </div>}
                                 </div>
 
                                 
@@ -1569,10 +1663,10 @@ export default function TravelQuoteFormWizard({
                                 }}>
                                     <h4 style={{ fontSize: '14px', fontWeight: 700, color: '#1f2937', marginBottom: '16px' }}>Settings</h4>
                                     <div style={{ display: 'grid', gap: '12px' }}>
-                                        <label style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}>
+                                        {showsStep(2) && <label style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}>
                                             <input type="checkbox" name="show_hotel_name" checked={formData.show_hotel_name} onChange={handleFormChange} style={{ marginRight: '8px', width: '16px', height: '16px', cursor: 'pointer' }} />
                                             <span style={{ fontSize: '13px', color: '#374151' }}>Show Hotel Names</span>
-                                        </label>
+                                        </label>}
                                         <label style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}>
                                             <input type="checkbox" name="show_individual_price" checked={formData.show_individual_price} onChange={handleFormChange} style={{ marginRight: '8px', width: '16px', height: '16px', cursor: 'pointer' }} />
                                             <span style={{ fontSize: '13px', color: '#374151' }}>Show Individual Prices</span>

@@ -135,6 +135,16 @@ Route::middleware(['web', 'auth:web,agency'])->group(function () {
     Route::post('bookings/{booking}/notes', [BookingNoteController::class, 'store'])->name('booking-notes.store');
     Route::delete('bookings/{booking}/notes/{note}', [BookingNoteController::class, 'destroy'])->name('booking-notes.destroy');
 
+    // Booking page: Reply by Email (with attachments) and Forward to present staff
+    Route::get('bookings/{booking}/contact', [\App\Http\Controllers\Api\BookingContactController::class, 'index'])->name('booking-contact.index');
+    Route::post('bookings/{booking}/replies', [\App\Http\Controllers\Api\BookingContactController::class, 'reply'])->middleware('throttle:20,1')->name('booking-contact.reply');
+    Route::get('bookings/{booking}/replies/{reply}/attachments/{index}', [\App\Http\Controllers\Api\BookingContactController::class, 'attachment'])->whereNumber('index')->name('booking-contact.attachment');
+    Route::post('bookings/{booking}/forwards', [\App\Http\Controllers\Api\BookingContactController::class, 'forward'])->name('booking-contact.forward');
+
+    // The bell: the signed-in person's notifications
+    Route::get('notifications', [\App\Http\Controllers\Api\StaffNotificationController::class, 'index'])->name('staff-notifications.index');
+    Route::post('notifications/read', [\App\Http\Controllers\Api\StaffNotificationController::class, 'read'])->name('staff-notifications.read');
+
     // Contact Requests endpoints (authentication required - for admin)
     Route::get('contact-requests', [ContactRequestController::class, 'index'])->name('contact-requests.index');
     Route::get('contact-requests/{contact}', [ContactRequestController::class, 'show'])->name('contact-requests.show');

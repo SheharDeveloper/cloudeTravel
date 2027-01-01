@@ -100,7 +100,16 @@ const formatDate = (dateString: string | null) => {
     }
 };
 
-export default function QuotePreview({ travelQuote, hasPreviousFeedback, feedbackStatus, deviceMatch, previousDeviceInfo }: { travelQuote: TravelQuote; hasPreviousFeedback?: boolean; feedbackStatus?: string; deviceMatch?: boolean; previousDeviceInfo?: any }) {
+// Quotes made from these bookings have one date, not check-in, check-out and nights (same names as in the quote form)
+const SERVICE_DATE: Record<string, string> = {
+    flight: 'Flight Booking Date',
+    visa: 'Date of Arrival',
+    transport: 'Pickup Date',
+};
+
+export default function QuotePreview({ travelQuote, service, hasPreviousFeedback, feedbackStatus, deviceMatch, previousDeviceInfo }: { travelQuote: TravelQuote; service?: string | null; hasPreviousFeedback?: boolean; feedbackStatus?: string; deviceMatch?: boolean; previousDeviceInfo?: any }) {
+    // A hotel added later brings check-in, check-out and nights back
+    const serviceDate = service && !travelQuote.hotel_details?.length ? SERVICE_DATE[service] : undefined;
     const [activeModal, setActiveModal] = useState<'accept' | 'reject' | null>(null);
     const [rejectReason, setRejectReason] = useState('');
     const [submitted, setSubmitted] = useState(false);
@@ -325,18 +334,18 @@ export default function QuotePreview({ travelQuote, hasPreviousFeedback, feedbac
                 <div style={{ padding: '16px 18px 4px' }}>
                   
                     <div style={{ display: 'flex', background: '#f4f6f9', borderRadius: '12px', padding: '12px 6px', textAlign: 'center' }}>
-                        <div style={{ flex: 1, borderRight: '1px solid #e7ebf0' }}>
-                            <div style={{ fontSize: '10px', color: '#8b93a1', textTransform: 'uppercase', letterSpacing: '0.4px', marginBottom: '4px' }}>Check-in</div>
+                        <div style={{ flex: 1, borderRight: serviceDate ? 'none' : '1px solid #e7ebf0' }}>
+                            <div style={{ fontSize: '10px', color: '#8b93a1', textTransform: 'uppercase', letterSpacing: '0.4px', marginBottom: '4px' }}>{serviceDate ?? 'Check-in'}</div>
                             <div style={{ fontSize: '13px', fontWeight: 700, color: '#1a2233' }}>{formatDate(travelQuote.check_in_date)}</div>
                         </div>
-                        <div style={{ flex: 1, borderRight: '1px solid #e7ebf0' }}>
+                        {!serviceDate && <div style={{ flex: 1, borderRight: '1px solid #e7ebf0' }}>
                             <div style={{ fontSize: '10px', color: '#8b93a1', textTransform: 'uppercase', letterSpacing: '0.4px', marginBottom: '4px' }}>Check-out</div>
                             <div style={{ fontSize: '13px', fontWeight: 700, color: '#1a2233' }}>{formatDate(travelQuote.checkout_date)}</div>
-                        </div>
-                        <div style={{ flex: 1 }}>
+                        </div>}
+                        {!serviceDate && <div style={{ flex: 1 }}>
                             <div style={{ fontSize: '10px', color: '#8b93a1', textTransform: 'uppercase', letterSpacing: '0.4px', marginBottom: '4px' }}>Nights</div>
                             <div style={{ fontSize: '13px', fontWeight: 700, color: '#1a2233' }}>{travelQuote.night}</div>
-                        </div>
+                        </div>}
                     </div>
                     {/* <div style={{ textAlign: 'center', fontSize: '12.5px', color: '#5b6472', padding: '10px 0 2px' }}>{travelQuote.half_board || 'Standard Board'}</div> */}
                 </div>
@@ -396,6 +405,11 @@ export default function QuotePreview({ travelQuote, hasPreviousFeedback, feedbac
                                         </div>
                                     </div>
                                     <div style={{ fontSize: '14px', color: '#374151', marginBottom: '4px' }}>{flight.route}</div>
+                                    {flight.date && (
+                                        <div style={{ fontSize: '14px', fontWeight: 600, color: '#1a2233', marginBottom: '4px' }}>
+                                            📅 {flight.journeyType === 'inbound' ? 'Return Date' : 'Departure Date'}: {formatDate(flight.date)}
+                                        </div>
+                                    )}
                                     <div style={{ fontSize: '14px', color: '#374151', marginBottom: '4px' }}>{flight.departure} → {flight.arrival}</div>
                                     {travelQuote.show_individual_price && flight.price && (
                                         <div style={{ fontSize: '12px', fontWeight: 600, color: '#1e6fe0', marginTop: '6px' }}>

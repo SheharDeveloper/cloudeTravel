@@ -501,18 +501,24 @@ export default function AgencyB2BEdit() {
                                 )}
 
                                 {step === 2 && (
-                                    <UkAddressFields
-                                        value={data}
-                                        errors={errors}
-                                        onChange={(patch, touched) => {
-                                            setData({ ...data, ...patch });
-                                            if (touched.some((k) => errors[k])) {
-                                                const next = { ...errors };
-                                                touched.forEach((k) => delete next[k]);
-                                                setErrors(next);
-                                            }
-                                        }}
-                                    />
+                                    <>
+                                        <UkAddressFields
+                                            value={data}
+                                            errors={errors}
+                                            onChange={(patch, touched) => {
+                                                setData({ ...data, ...patch });
+                                                if (touched.some((k) => errors[k])) {
+                                                    const next = { ...errors };
+                                                    touched.forEach((k) => delete next[k]);
+                                                    setErrors(next);
+                                                }
+                                            }}
+                                        />
+                                        {/* B2B: country of registration (required by the step check) */}
+                                        <div className="row">
+                                            <B2BFields step={2} data={b2b} onChange={patchB2b} errors={errors} options={b2bOptions} />
+                                        </div>
+                                    </>
                                 )}
 
                                 {step === 3 && (

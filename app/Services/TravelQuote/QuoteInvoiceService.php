@@ -57,6 +57,9 @@ class QuoteInvoiceService
             $tax = (float) ($summary['tax_amount'] ?? 0);
             $discount = (float) ($summary['discount'] ?? 0);
 
+            // Invoiced: the booking it was made from is done (a cancelled one stays cancelled)
+            $quote->booking()->whereIn('status', ['pending', 'confirmed'])->update(['status' => 'completed']);
+
             return ServiceBooking::create([
                 'service' => self::SERVICE,
                 'owner_type' => get_class($owner),
@@ -81,6 +84,8 @@ class QuoteInvoiceService
                     'response_email' => strtolower((string) $feedback->email),
                     'accepted_at' => $feedback->created_at?->toIso8601String(),
                     'customer' => $this->cleanCustomer($customer),
+                    // The booking's service (flight, visa…), for the name of the date on the invoice
+                    'booking_type' => $quote->booking()->value('type'),
                     'check_in_date' => $quote->check_in_date?->toDateString(),
                     'checkout_date' => $quote->checkout_date?->toDateString(),
                     'nights' => $quote->night,

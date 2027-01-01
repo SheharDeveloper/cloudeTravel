@@ -1,8 +1,9 @@
 import { Link, router } from '@inertiajs/react';
 import { Toaster } from 'react-hot-toast';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ProtectedRoute } from '@/lib/ProtectedRoute';
 import TravelQuoteFormWizard from '@/components/TravelQuoteFormWizard';
+import { quoteFromBooking } from '@/lib/quoteFromBooking';
 
 interface TravelQuote {
     id: number;
@@ -43,23 +44,40 @@ const formatDate = (dateString: string | null | undefined) => {
 export default function TravelQuoteIndex({
     travelQuotes,
     currencySymbol = '£',
-    currencyCode = 'GBP'
+    currencyCode = 'GBP',
+    fromBooking = null
 }: {
     travelQuotes: TravelQuote[],
     currencySymbol?: string,
-    currencyCode?: string
+    currencyCode?: string,
+    // Bookings → Create Quotation: the enquiry to fill the new quote from
+    fromBooking?: any
 }) {
-    const [showModal, setShowModal] = useState(false);
+    const bookingPrefill = useMemo(() => (fromBooking ? quoteFromBooking(fromBooking) : null), [fromBooking]);
+    // Opened from a booking: the form opens straight away, filled in
+    const [showModal, setShowModal] = useState(!!fromBooking);
+    // Only the first quote made here is linked to the booking
+    const [linkBooking, setLinkBooking] = useState(!!fromBooking);
     const [editingQuote, setEditingQuote] = useState<TravelQuote | null>(null);
     const [showConfirm, setShowConfirm] = useState(false);
     const [confirmId, setConfirmId] = useState<number | null>(null);
 
     const handleModalClose = () => {
+        // Opened from a booking and closed without saving: back to that booking, not the quote list
+        // (after saving, the server has already gone back to it)
+        const bookingUrl = linkBooking && !editingQuote && fromBooking ? `/admin/bookings/${fromBooking.uid}` : null;
+        if (bookingUrl && window.location.pathname !== bookingUrl) {
+            router.visit(bookingUrl, { replace: true });
+            return;
+        }
         setShowModal(false);
+        setLinkBooking(false);
         setTimeout(() => setEditingQuote(null), 300);
     };
 
     const handleSuccess = () => {
+        // A quote made from a booking: the server has already gone back to that booking
+        if (linkBooking && !editingQuote) return;
         router.reload();
     };
 
@@ -261,6 +279,8 @@ export default function TravelQuoteIndex({
                 onSuccess={handleSuccess}
                 currencySymbol={currencySymbol}
                 initialData={editingQuote}
+                prefill={linkBooking && !editingQuote ? bookingPrefill : null}
+                bookingId={linkBooking && !editingQuote ? fromBooking?.id : null}
             />
 
             {/* Confirm Delete Dialog */}

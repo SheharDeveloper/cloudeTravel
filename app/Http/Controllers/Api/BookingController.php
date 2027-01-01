@@ -129,6 +129,11 @@ class BookingController extends Controller
         return response()->json([
             'success' => true,
             'booking' => $booking,
+            // Quotes made from this enquiry (Create Quotation), newest first
+            'travel_quotes' => $booking->travelQuotes()->latest()
+                ->get(['id', 'uid', 'display_name', 'check_in_date', 'checkout_date', 'total_price', 'created_at']),
+            // Travel quotes are an agency feature: only agency staff get "Create Quotation"
+            'can_quote' => \Illuminate\Support\Facades\Auth::guard('agency')->check(),
         ]);
     }
 
@@ -149,7 +154,7 @@ class BookingController extends Controller
 
         $validated = $request->validate([
             'notes' => 'nullable|string',
-            'status' => 'nullable|string|in:pending,confirmed,cancelled',
+            'status' => 'nullable|string|in:pending,confirmed,completed,cancelled',
         ]);
 
         try {

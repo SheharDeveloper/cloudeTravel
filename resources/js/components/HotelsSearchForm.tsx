@@ -191,11 +191,14 @@ export default function HotelsSearchForm(): React.ReactElement {
                                         onMouseEnter={(e) => e.currentTarget.style.background = '#f9f9f9'}
                                         onMouseLeave={(e) => e.currentTarget.style.background = '#fff'}
                                     >
+                                        {city.flag_url && (
+                                            <img src={city.flag_url} alt="" width={22} height={16} style={{ marginRight: '10px', objectFit: 'cover', borderRadius: '2px', verticalAlign: 'middle' }} onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} />
+                                        )}
                                         <strong>{city.code}</strong> - {city.name}
                                     </div>
                                 ))
                             ) : (
-                                <div style={{ padding: '12px', color: '#000000', fontSize: '13px', textAlign: 'center' }}>No cities found</div>
+                                <div style={{ padding: '12px', color: '#000000', fontSize: '13px', textAlign: 'center' }}>No countries found</div>
                             )}
                         </div>
                     )}

@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import CalendarDateRangePicker from '@/components/CalendarDateRangePicker';
 import BookingModal from '@/components/BookingModal';
 import { countryService } from '@/services/countryService';
+import type { Airport } from '@/components/flight/AirportLocationPicker';
 
 interface PackageSearchFormProps {
     onCountrySelect?: (country: string) => void;
@@ -28,6 +29,8 @@ export default function PackageSearchForm({ onCountrySelect }: PackageSearchForm
     const [showCountryDropdown, setShowCountryDropdown] = useState(false);
     const [showAirportDropdown, setShowAirportDropdown] = useState(false);
     const [apiCountries, setApiCountries] = useState<any[]>([]);
+    const [airports, setAirports] = useState<Airport[]>([]);
+    const [loadingAirports, setLoadingAirports] = useState(false);
 
     const countryRef = useRef<HTMLDivElement>(null);
     const airportRef = useRef<HTMLDivElement>(null);
@@ -63,6 +66,22 @@ export default function PackageSearchForm({ onCountrySelect }: PackageSearchForm
         fetchCountries();
     }, []);
 
+    // The chosen country's airports; another country clears the chosen airport
+    useEffect(() => {
+        setAirports([]);
+        setSelectedAirport('');
+        setAirportSearch('');
+        setLoadingAirports(Boolean(selectedCountry));
+        if (!selectedCountry) return;
+        let live = true;
+        fetch(`/api/locations/airports?country=${encodeURIComponent(selectedCountry)}`, { headers: { Accept: 'application/json' } })
+            .then((res) => (res.ok ? res.json() : { airports: [] }))
+            .then((data) => { if (live) setAirports(data.airports ?? []); })
+            .catch(() => {})
+            .finally(() => { if (live) setLoadingAirports(false); });
+        return () => { live = false; };
+    }, [selectedCountry]);
+
     const weeklyOptions = [7, 14, 21, 28];
     const dailyOptions = [2, 3, 4, 5, 6, 7, 8, 9, 10];
 
@@ -84,19 +103,15 @@ export default function PackageSearchForm({ onCountrySelect }: PackageSearchForm
         );
     };
 
-    const airportList = [
-        { code: 'LHR', name: 'London Heathrow' },
-        { code: 'CDG', name: 'Paris Charles de Gaulle' },
-        { code: 'JFK', name: 'New York JFK' },
-        { code: 'NRT', name: 'Tokyo Narita' },
-        { code: 'DXB', name: 'Dubai International' },
-        { code: 'SIN', name: 'Singapore Changi' },
-        { code: 'BOM', name: 'Mumbai International' },
-        { code: 'SYD', name: 'Sydney Kingsford Smith' },
-    ];
+    const airportName = (a: Airport) => `${a.iata} - ${a.name}`;
+    const chosenAirport = airports.find((a) => a.iata === selectedAirport);
+    const airportQuery = airportSearch.trim().toLowerCase();
+    const shownAirports = airports.filter((a) => `${a.iata} ${a.name} ${a.city}`.toLowerCase().includes(airportQuery));
+    // Some countries have no airport: the search must still be possible
+    const airportMissing = !selectedAirport && (loadingAirports || airports.length > 0);
 
     const handleSearch = () => {
-        if (!selectedCountry || !selectedCity || !selectedAirport || !checkInDate || !checkOutDate) {
+        if (!selectedCountry || !selectedCity || airportMissing || !checkInDate || !checkOutDate) {
             alert('Please fill in all required fields');
             return;
         }
@@ -176,6 +191,9 @@ export default function PackageSearchForm({ onCountrySelect }: PackageSearchForm
                                         onMouseEnter={(e) => e.currentTarget.style.background = '#f9f9f9'}
                                         onMouseLeave={(e) => e.currentTarget.style.background = '#fff'}
                                     >
+                                        {country.flag_url && (
+                                            <img src={country.flag_url} alt="" width={22} height={16} style={{ marginRight: '10px', objectFit: 'cover', borderRadius: '2px', verticalAlign: 'middle' }} onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} />
+                                        )}
                                         <strong>{country.code}</strong> - {country.name}
                                     </div>
                                 ))
@@ -219,8 +237,9 @@ export default function PackageSearchForm({ onCountrySelect }: PackageSearchForm
                     <input
                         className="ct-box"
                         type="text"
-                        placeholder="Search airport..."
-                        value={airportSearch || (selectedAirport ? airportList.find((a: any) => a.code === selectedAirport)?.code + ' - ' + airportList.find((a: any) => a.code === selectedAirport)?.name || '' : '')}
+                        placeholder={!selectedCountry ? 'Choose country first' : loadingAirports ? 'Loading airports...' : airports.length ? 'Search airport...' : 'No airports found'}
+                        disabled={!selectedCountry}
+                        value={airportSearch || (chosenAirport ? airportName(chosenAirport) : '')}
                         onChange={(e) => {
                             setAirportSearch(e.target.value);
                             setSelectedAirport('');
@@ -235,15 +254,18 @@ export default function PackageSearchForm({ onCountrySelect }: PackageSearchForm
                             e.currentTarget.style.borderColor = '#ddd';
                             e.currentTarget.style.boxShadow = 'none';
                         }}
-                        style={{ width: '100%', padding: '8px 12px 8px 40px', border: '1px solid #ddd', borderRadius: '6px', fontSize: '13px', height: '40px', boxSizing: 'border-box', transition: 'all 0.3s', fontWeight: 500 }}
+                        style={{ width: '100%', padding: '8px 12px 8px 40px', border: '1px solid #ddd', borderRadius: '6px', fontSize: '13px', height: '40px', boxSizing: 'border-box', transition: 'all 0.3s', fontWeight: 500, opacity: selectedCountry ? 1 : 0.6, cursor: selectedCountry ? 'text' : 'not-allowed' }}
                     />
-                    {showAirportDropdown && (
+                    {showAirportDropdown && selectedCountry && (
                         <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, marginTop: '6px', background: '#fff', borderRadius: '6px', boxShadow: '0 4px 16px rgba(0,0,0,.12)', zIndex: 100, maxHeight: '250px', overflowY: 'auto' }}>
-                            {airportList.filter((a: any) => a.code.toLowerCase().includes(airportSearch.toLowerCase()) || a.name.toLowerCase().includes(airportSearch.toLowerCase())).map((airport: any) => (
+                            {shownAirports.length === 0 && (
+                                <div style={{ padding: '12px', color: '#000000', fontSize: '13px', textAlign: 'center' }}>{loadingAirports ? 'Loading airports...' : 'No airports found'}</div>
+                            )}
+                            {shownAirports.map((airport) => (
                                 <div
-                                    key={airport.code}
+                                    key={airport.iata}
                                     onClick={() => {
-                                        setSelectedAirport(airport.code);
+                                        setSelectedAirport(airport.iata);
                                         setAirportSearch('');
                                         setShowAirportDropdown(false);
                                     }}
@@ -251,7 +273,7 @@ export default function PackageSearchForm({ onCountrySelect }: PackageSearchForm
                                     onMouseEnter={(e) => e.currentTarget.style.background = '#f9f9f9'}
                                     onMouseLeave={(e) => e.currentTarget.style.background = '#fff'}
                                 >
-                                    <strong>{airport.code}</strong> - {airport.name}
+                                    <strong>{airport.iata}</strong> - {airport.name}{airport.city ? `, ${airport.city}` : ''}
                                 </div>
                             ))}
                         </div>
@@ -532,7 +554,7 @@ export default function PackageSearchForm({ onCountrySelect }: PackageSearchForm
                 searchDetails={{
                     selectedCountry: selectedCountryName,
                     selectedCity,
-                    selectedAirport: selectedAirport ? `${selectedAirport} - ${airportList.find((a: any) => a.code === selectedAirport)?.name}` : '',
+                    selectedAirport: chosenAirport ? airportName(chosenAirport) : '',
                     checkInDate,
                     checkOutDate,
                     nights,

@@ -14,6 +14,8 @@ class TravelQuote extends Model
         'uid',
         'owner_type',
         'owner_id',
+        // The booking enquiry it was made from (Bookings → Create Quotation)
+        'booking_id',
         'display_name',
         'check_in_date',
         'checkout_date',
@@ -88,6 +90,12 @@ class TravelQuote extends Model
             // Otherwise prepend /storage/
             return '/storage/' . $imagePath;
         }, $this->images);
+    }
+
+    /** The booking enquiry this quote was made from, if any */
+    public function booking()
+    {
+        return $this->belongsTo(Booking::class);
     }
 
     public function feedback()

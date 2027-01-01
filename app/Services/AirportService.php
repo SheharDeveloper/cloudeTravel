@@ -2,12 +2,18 @@
 
 namespace App\Services;
 
+use Illuminate\Http\Client\Pool;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 /**
  * Airports from freeairportdb.com (free, no key).
+ *
+ * Every airport with an IATA code is kept in database/data/airports.json, so
+ * searches don't wait for the API. `php artisan airports:refresh` downloads the
+ * list again. Without that file the API is asked directly, as described below.
  *
  * The API can filter by country and type, not by state, and returns at most
  * 100 rows a call. So a country's large + medium airports (the ones with
@@ -22,12 +28,97 @@ class AirportService
     private const PAGE = 100;
     private const CACHE_DAYS = 7;
 
+    private ?array $stored = null;
+
+    private function file(): string
+    {
+        return database_path('data/airports.json');
+    }
+
+    /** The saved airports ([] when the file is missing or unreadable) */
+    private function stored(): array
+    {
+        return $this->stored ??= is_file($this->file())
+            ? (json_decode((string) file_get_contents($this->file()), true) ?: [])
+            : [];
+    }
+
+    /**
+     * Downloads every airport with an IATA code into the file and returns how
+     * many there are. Throws, leaving the old file as it is, if a page fails.
+     */
+    public function refresh(): int
+    {
+        $airports = [];
+        foreach ([...self::TYPES, 'small_airport'] as $type) {
+            $offset = 0;
+            do {
+                $offsets = range($offset, $offset + 4 * self::PAGE, self::PAGE);
+                $pages = Http::pool(fn (Pool $pool) => array_map(
+                    fn ($o) => $pool->timeout(20)->retry(3, 1000, throw: false)->acceptJson()
+                        ->get(self::API, ['type' => $type, 'limit' => self::PAGE, 'offset' => $o]),
+                    $offsets
+                ));
+                $found = 0;
+                $total = 0;
+                foreach ($pages as $page) {
+                    if ($page instanceof \Throwable || ! $page->successful()) {
+                        throw new \RuntimeException("The airport API failed for {$type} near row {$offset}.");
+                    }
+                    $total = (int) $page->json('total');
+                    foreach ($page->json('data') ?? [] as $row) {
+                        if ($a = $this->normalise($row)) {
+                            $airports[$a['iata']] ??= $a;
+                            $found++;
+                        }
+                    }
+                }
+                $offset += 5 * self::PAGE;
+                // The API lists the airports without a code last
+            } while ($found > 0 && $offset < $total);
+        }
+
+        if (! $airports) {
+            throw new \RuntimeException('The airport API returned no airports.');
+        }
+
+        ksort($airports);
+        $airports = array_map(fn ($a) => $a + ['search' => $this->plain("{$a['iata']} {$a['city']} {$a['name']} {$a['country_name']}")], array_values($airports));
+        file_put_contents($this->file(), json_encode($airports, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR), LOCK_EX);
+        $this->stored = null;
+
+        return count($airports);
+    }
+
+    /** Lower case without accents: "Zürich" → "zurich" */
+    private function plain(string $text): string
+    {
+        return mb_strtolower(Str::ascii($text));
+    }
+
+    /** Without the text that is only used for searching */
+    private function output(array $airports): array
+    {
+        return array_map(function ($a) {
+            unset($a['search']);
+
+            return $a;
+        }, array_values($airports));
+    }
+
     /** A country's airports with an IATA code, largest first */
     public function forCountry(string $countryCode): array
     {
         $code = strtoupper(trim($countryCode));
         if (! preg_match('/^[A-Z]{2}$/', $code)) {
             return [];
+        }
+
+        if ($stored = $this->stored()) {
+            return $this->sorted($this->output(array_filter(
+                $stored,
+                fn ($a) => $a['country_code'] === $code && in_array($a['type'], self::TYPES, true)
+            )));
         }
 
         $airports = Cache::get("airports:country:{$code}");
@@ -87,6 +178,10 @@ class AirportService
     /** The list shown before anything is typed: /v1/airports (large airports), 10 */
     public function defaults(): array
     {
+        if ($stored = $this->stored()) {
+            return $this->output(array_slice(array_filter($stored, fn ($a) => $a['type'] === 'large_airport'), 0, self::SEARCH_LIMIT));
+        }
+
         return Cache::remember('airports:default10', now()->addDays(self::CACHE_DAYS), function () {
             $page = $this->call(['type' => 'large_airport', 'limit' => self::SEARCH_LIMIT]);
 
@@ -109,6 +204,14 @@ class AirportService
         }
         if (mb_strlen($q) < 2) {
             return [];
+        }
+
+        if ($stored = $this->stored()) {
+            $byCode = array_filter($stored, fn ($a) => $a['iata'] === strtoupper($q));
+            $plain = $this->plain($q);
+            $found = $byCode ?: $this->ranked(array_filter($stored, fn ($a) => str_contains($a['search'], $plain)), $q);
+
+            return $this->output(array_slice($found, 0, self::SEARCH_LIMIT));
         }
 
         if (preg_match('/^[A-Za-z]{3}$/', $q)) {
@@ -188,20 +291,23 @@ class AirportService
      */
     private function ranked(array $airports, string $q): array
     {
-        $q = mb_strtolower($q);
-        $startsWord = fn (string $s) => (bool) preg_match('/(^|[\s\-\/(])' . preg_quote($q, '/') . '/u', mb_strtolower($s));
+        $q = $this->plain($q);
+        $startsWord = fn (string $s) => (bool) preg_match('/(^|[\s\-\/(])' . preg_quote($q, '/') . '/', $s);
         $size = ['large_airport' => 0, 'medium_airport' => 1, 'small_airport' => 2];
         $score = function (array $a) use ($q, $startsWord, $size) {
+            $city = $this->plain($a['city']);
             $match = match (true) {
                 mb_strtolower($a['iata']) === $q => 0,
-                str_starts_with(mb_strtolower($a['city']), $q) => 1,
-                $startsWord($a['city']) || $startsWord($a['name']) => 2,
+                str_starts_with($city, $q) => 1,
+                $startsWord($city) || $startsWord($this->plain($a['name'])) => 2,
                 default => 3,
             };
 
             return [$match, $size[$a['type']] ?? 3, $a['city'] === '' ? 1 : 0, $a['city'], $a['name']];
         };
-        usort($airports, fn ($a, $b) => $score($a) <=> $score($b));
+        $airports = array_values($airports);
+        $scores = array_map($score, $airports);
+        array_multisort($scores, $airports);
 
         return $airports;
     }

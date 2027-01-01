@@ -1,25 +1,36 @@
 import { useState, useEffect, useRef } from 'react';
 import { usePage } from '@inertiajs/react';
 import BookingModal from '@/components/BookingModal';
+import CalendarDateRangePicker from '@/components/CalendarDateRangePicker';
 import { countryService } from '@/services/countryService';
 
+interface VisaOption {
+    id: number;
+    name?: string | null;
+    title: string;
+    visa_type?: { name: string } | null;
+    origin_country?: { countryCode: string; countryName: string } | null;
+    destination_country?: { countryCode: string; countryName: string } | null;
+}
+
 interface VisasSearchFormProps {
-    prefilledVisaType?: string;
+    // The visa of a visa's own page (shown, not changeable with disableVisaType)
+    prefilledVisa?: VisaOption;
     disableVisaType?: boolean;
 }
 
-export default function VisasSearchForm({ prefilledVisaType = '', disableVisaType = false }: VisasSearchFormProps = {}): React.ReactElement {
+export default function VisasSearchForm({ prefilledVisa, disableVisaType = false }: VisasSearchFormProps = {}): React.ReactElement {
     const [destinationCountry, setDestinationCountry] = useState('');
     const [passportCountry, setPassportCountry] = useState('');
-    const [visaType, setVisaType] = useState(prefilledVisaType);
+    const [visaId, setVisaId] = useState<number | null>(null);
     const [numberOfTravelers, setNumberOfTravelers] = useState(1);
     const [travelDate, setTravelDate] = useState('');
+    const [showDatePicker, setShowDatePicker] = useState(false);
     const [showDestinationDropdown, setShowDestinationDropdown] = useState(false);
     const [showPassportDropdown, setShowPassportDropdown] = useState(false);
     const [destinationSearch, setDestinationSearch] = useState('');
     const [passportSearch, setPassportSearch] = useState('');
-    const { visas } = usePage().props as unknown as { visas?: any[] };
-    const visaTypesList: any[] = visas ?? [];
+    const { visas } = usePage().props as unknown as { visas?: VisaOption[] };
     const [visaSearch, setVisaSearch] = useState('');
     const [showVisaDropdown, setShowVisaDropdown] = useState(false);
     const [showBookingModal, setShowBookingModal] = useState(false);
@@ -30,6 +41,7 @@ export default function VisasSearchForm({ prefilledVisaType = '', disableVisaTyp
     const destinationRef = useRef<HTMLDivElement>(null);
     const passportRef = useRef<HTMLDivElement>(null);
     const visaRef = useRef<HTMLDivElement>(null);
+    const datePickerRef = useRef<HTMLDivElement>(null);
 
     // Fetch countries on component mount
     useEffect(() => {
@@ -59,6 +71,10 @@ export default function VisasSearchForm({ prefilledVisaType = '', disableVisaTyp
             if (visaRef.current && !visaRef.current.contains(target)) {
                 setShowVisaDropdown(false);
             }
+            // Close calendar if clicked outside
+            if (datePickerRef.current && !datePickerRef.current.contains(target)) {
+                setShowDatePicker(false);
+            }
         };
 
         document.addEventListener('mousedown', handleClickOutside);
@@ -72,6 +88,22 @@ export default function VisasSearchForm({ prefilledVisaType = '', disableVisaTyp
             country.name.toLowerCase().includes(search.toLowerCase())
         );
     };
+
+    // A visa is for one route (passport country → destination): only the visas of
+    // the chosen destination are listed, and of the passport country once chosen
+    const visaLabel = (visa: VisaOption) => visa.name || visa.title;
+    const routeVisas = destinationCountry
+        ? (visas ?? []).filter((visa) =>
+            visa.destination_country?.countryCode === destinationCountry &&
+            (!passportCountry || !visa.origin_country || visa.origin_country.countryCode === passportCountry))
+        : [];
+    const visaQuery = visaSearch.trim().toLowerCase();
+    const shownVisas = routeVisas.filter((visa) => `${visa.name ?? ''} ${visa.title} ${visa.visa_type?.name ?? ''}`.toLowerCase().includes(visaQuery));
+    const selectedVisa = disableVisaType ? prefilledVisa : routeVisas.find((visa) => visa.id === visaId);
+    const visaDisabled = disableVisaType || !destinationCountry;
+
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 
     const handleVisaSearch = () => {
         if (!destinationCountry || !passportCountry || !travelDate) {
@@ -89,7 +121,7 @@ export default function VisasSearchForm({ prefilledVisaType = '', disableVisaTyp
     const handleBookingSuccess = () => {
         setDestinationCountry('');
         setPassportCountry('');
-        setVisaType('');
+        setVisaId(null);
         setTravelDate('');
         setNumberOfTravelers(1);
         setDestinationSearch('');
@@ -143,6 +175,9 @@ export default function VisasSearchForm({ prefilledVisaType = '', disableVisaTyp
                                         onMouseEnter={(e) => e.currentTarget.style.background = '#f9f9f9'}
                                         onMouseLeave={(e) => e.currentTarget.style.background = '#fff'}
                                     >
+                                        {country.flag_url && (
+                                            <img src={country.flag_url} alt="" width={22} height={16} style={{ marginRight: '10px', objectFit: 'cover', borderRadius: '2px', verticalAlign: 'middle' }} onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} />
+                                        )}
                                         <strong>{country.code}</strong> - {country.name}
                                     </div>
                                 ))
@@ -195,6 +230,9 @@ export default function VisasSearchForm({ prefilledVisaType = '', disableVisaTyp
                                         onMouseEnter={(e) => e.currentTarget.style.background = '#f9f9f9'}
                                         onMouseLeave={(e) => e.currentTarget.style.background = '#fff'}
                                     >
+                                        {country.flag_url && (
+                                            <img src={country.flag_url} alt="" width={22} height={16} style={{ marginRight: '10px', objectFit: 'cover', borderRadius: '2px', verticalAlign: 'middle' }} onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} />
+                                        )}
                                         <strong>{country.code}</strong> - {country.name}
                                     </div>
                                 ))
@@ -214,19 +252,19 @@ export default function VisasSearchForm({ prefilledVisaType = '', disableVisaTyp
                     <input
                         className="ct-box"
                         type="text"
-                        placeholder="Select /Search Visa Type"
-                        value={visaType ? visaTypesList.find(v => v.name === visaType)?.name || visaSearch : visaSearch}
+                        placeholder={destinationCountry ? 'Select /Search Visa Type' : 'Choose destination first'}
+                        value={selectedVisa ? visaLabel(selectedVisa) : visaSearch}
                         onChange={(e) => {
-                            if (!disableVisaType) {
+                            if (!visaDisabled) {
                                 setVisaSearch(e.target.value);
-                                setVisaType('');
+                                setVisaId(null);
                                 setShowVisaDropdown(true);
                             }
                         }}
-                        disabled={disableVisaType}
-                        style={{ width: '100%', padding: '8px 12px 8px 40px', border: '1px solid #ddd', borderRadius: '6px', fontSize: '13px', height: '40px', boxSizing: 'border-box', transition: 'all 0.3s', fontWeight: 500, backgroundColor: disableVisaType ? '#f5f5f5' : '#fff', cursor: disableVisaType ? 'not-allowed' : 'text', opacity: disableVisaType ? 0.7 : 1 }}
+                        disabled={visaDisabled}
+                        style={{ width: '100%', padding: '8px 12px 8px 40px', border: '1px solid #ddd', borderRadius: '6px', fontSize: '13px', height: '40px', boxSizing: 'border-box', transition: 'all 0.3s', fontWeight: 500, backgroundColor: visaDisabled ? '#f5f5f5' : '#fff', cursor: visaDisabled ? 'not-allowed' : 'text', opacity: visaDisabled ? 0.7 : 1 }}
                         onFocus={(e: any) => {
-                            if (!disableVisaType) {
+                            if (!visaDisabled) {
                                 setShowVisaDropdown(true);
                                 e.currentTarget.style.borderColor = '#0499ff';
                                 e.currentTarget.style.boxShadow = '0 0 0 3px rgba(4, 153, 255, 0.1)';
@@ -237,20 +275,14 @@ export default function VisasSearchForm({ prefilledVisaType = '', disableVisaTyp
                             e.currentTarget.style.boxShadow = 'none';
                         }}
                     />
-                    {showVisaDropdown && (
+                    {showVisaDropdown && !visaDisabled && (
                         <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, marginTop: '6px', background: '#fff', borderRadius: '6px', boxShadow: '0 4px 16px rgba(0,0,0,.12)', zIndex: 100, maxHeight: '250px', overflowY: 'auto' }}>
-                            {visaTypesList.filter(visa =>
-                                visa.title.toLowerCase().includes(visaSearch.toLowerCase()) ||
-                                visa.name.toLowerCase().includes(visaSearch.toLowerCase())
-                            ).length > 0 ? (
-                                visaTypesList.filter(visa =>
-                                    visa.title.toLowerCase().includes(visaSearch.toLowerCase()) ||
-                                    visa.name.toLowerCase().includes(visaSearch.toLowerCase())
-                                ).map(visa => (
+                            {shownVisas.length > 0 ? (
+                                shownVisas.map((visa) => (
                                     <div
                                         key={visa.id}
                                         onClick={() => {
-                                            setVisaType(visa.name);
+                                            setVisaId(visa.id);
                                             setVisaSearch('');
                                             setShowVisaDropdown(false);
                                         }}
@@ -258,12 +290,14 @@ export default function VisasSearchForm({ prefilledVisaType = '', disableVisaTyp
                                         onMouseEnter={(e) => e.currentTarget.style.background = '#f9f9f9'}
                                         onMouseLeave={(e) => e.currentTarget.style.background = '#fff'}
                                     >
-                                        <strong>{visa.name}</strong>
-                                        <div style={{ fontSize: '11px', color: '#000000', marginTop: '2px' }}>{visa.title}</div>
+                                        <strong>{visaLabel(visa)}</strong>
+                                        <div style={{ fontSize: '11px', color: '#000000', marginTop: '2px' }}>
+                                            {[visa.visa_type?.name, visa.origin_country && `${visa.origin_country.countryName} passport`].filter(Boolean).join(' • ')}
+                                        </div>
                                     </div>
                                 ))
                             ) : (
-                                <div style={{ padding: '12px', color: '#000000', fontSize: '13px', textAlign: 'center' }}>No visas found</div>
+                                <div style={{ padding: '12px', color: '#000000', fontSize: '13px', textAlign: 'center' }}>No visa found for this country</div>
                             )}
                         </div>
                     )}
@@ -272,29 +306,42 @@ export default function VisasSearchForm({ prefilledVisaType = '', disableVisaTyp
 
             {/* Row 2: Travel Date and Number of Travelers - 2 columns */}
             <div className="ct-row" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '16px', alignItems: 'flex-start' }}>
-                {/* Travel Date */}
-                <div className="ct-field" style={{ width: '100%', position: 'relative' }}>
+                {/* Travel Date - the same calendar as the hotel search */}
+                <div ref={datePickerRef} className="ct-field" style={{ width: '100%', position: 'relative' }}>
                     <label style={{ display: 'block', fontSize: '11px', color: '#000000', marginBottom: '8px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>DATES</label>
-                    <div style={{ position: 'relative' }}>
-                        <div className="ct-icon" style={{ position: 'absolute', left: '16px', top: '50%', transform: 'translateY(-50%)', fontSize: '16px', color: '#000000', pointerEvents: 'none', zIndex: 5 }}>
+                    <div
+                        className="ct-box"
+                        onClick={() => setShowDatePicker(!showDatePicker)}
+                        style={{ display: 'flex', alignItems: 'center', height: '40px', border: '1px solid #ddd', borderRadius: '6px', background: '#fff', transition: 'all 0.3s', cursor: 'pointer', padding: '0 12px' }}
+                        onMouseEnter={(e) => {
+                            e.currentTarget.style.borderColor = '#0499ff';
+                            e.currentTarget.style.boxShadow = '0 0 0 3px rgba(4, 153, 255, 0.1)';
+                        }}
+                        onMouseLeave={(e) => {
+                            e.currentTarget.style.borderColor = '#ddd';
+                            e.currentTarget.style.boxShadow = 'none';
+                        }}
+                    >
+                        <div className="ct-icon" style={{ fontSize: '16px', color: '#000000', marginRight: '12px', display: 'flex', alignItems: 'center' }}>
                             <i className="fa fa-calendar"></i>
                         </div>
-                        <input
-                            className="ct-box"
-                            type="date"
-                            value={travelDate}
-                            onChange={(e) => setTravelDate(e.target.value)}
-                            style={{ width: '100%', padding: '8px 12px 8px 40px', border: '1px solid #ddd', borderRadius: '6px', fontSize: '13px', height: '40px', boxSizing: 'border-box', transition: 'all 0.3s', fontWeight: 500 }}
-                            onFocus={(e: any) => {
-                                e.currentTarget.style.borderColor = '#0499ff';
-                                e.currentTarget.style.boxShadow = '0 0 0 3px rgba(4, 153, 255, 0.1)';
-                            }}
-                            onBlur={(e: any) => {
-                                e.currentTarget.style.borderColor = '#ddd';
-                                e.currentTarget.style.boxShadow = 'none';
-                            }}
-                        />
+                        <div style={{ flex: 1, fontSize: '13px', color: '#000000', fontWeight: 600 }}>
+                            {travelDate ? new Date(`${travelDate}T00:00:00`).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Travel date'}
+                        </div>
+                        <div style={{ fontSize: '14px', color: '#000000', marginLeft: '12px', display: 'flex', alignItems: 'center' }}>
+                            <i className="fa fa-chevron-down"></i>
+                        </div>
                     </div>
+                    {showDatePicker && (
+                        <CalendarDateRangePicker
+                            departureDate={travelDate}
+                            returnDate=""
+                            tripType="oneway"
+                            minDate={today}
+                            onDateChange={(date) => setTravelDate(date)}
+                            onClose={() => setShowDatePicker(false)}
+                        />
+                    )}
                 </div>
                 <div className="ct-field" style={{ width: '100%', position: 'relative' }}>
                     <label style={{ display: 'block', fontSize: '11px', color: '#000000', marginBottom: '8px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>TRAVELERS</label>
@@ -369,8 +416,8 @@ export default function VisasSearchForm({ prefilledVisaType = '', disableVisaTyp
                 searchDetails={{
                     destinationCountry: countries.find((c: any) => c.code === destinationCountry)?.name || destinationCountry,
                     passportCountry: countries.find((c: any) => c.code === passportCountry)?.name || passportCountry,
-                    visaType,
-                    visaTypeId: visaTypesList.find((v: any) => v.name === visaType)?.id,
+                    visaType: selectedVisa ? visaLabel(selectedVisa) : '',
+                    visaTypeId: selectedVisa?.id,
                     numberOfTravelers,
                     travelDate,
                 }}

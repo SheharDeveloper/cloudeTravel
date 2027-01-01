@@ -197,7 +197,7 @@ export default function BookingsIndex() {
                                                             <small>{booking.email}</small>
                                                             {booking.phone && (
                                                                 <div>
-                                                                    <small className="text-muted">{booking.phone}</small>
+                                                                    <small className="text-muted">{booking.country_code && !booking.phone.startsWith('+') ? `+${booking.country_code.replace(/^\+/, '')} ` : ''}{booking.phone}</small>
                                                                 </div>
                                                             )}
                                                         </td>

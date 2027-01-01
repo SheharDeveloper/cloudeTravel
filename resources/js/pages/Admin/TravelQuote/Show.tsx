@@ -32,6 +32,13 @@ const formatDate = (dateString: string | null) => {
     }
 };
 
+// Quotes made from these bookings have one date, not check-in, check-out and nights (same names as in the quote form)
+const SERVICE_DATE: Record<string, string> = {
+    flight: 'Flight Booking Date',
+    visa: 'Date of Arrival',
+    transport: 'Pickup Date',
+};
+
 interface FieldProps {
     icon: string;
     label: string;
@@ -95,6 +102,13 @@ const FlightTimeline = ({ flights }: { flights: any }) => {
                             }}>
                                 {flight.journeyType === 'outbound' ? '📤 Outbound Journey' : '📥 Return Journey'}
                             </div>
+                        )}
+
+                        {/* The day it flies */}
+                        {flight.date && (
+                            <p style={{ margin: '0 0 20px', fontWeight: '600', color: '#1F2937', fontSize: '14px' }}>
+                                📅 {flight.journeyType === 'inbound' ? 'Return Date' : 'Departure Date'}: {formatDate(flight.date)}
+                            </p>
                         )}
 
                         {/* Airline Info */}
@@ -325,7 +339,7 @@ const CUSTOMER_FIELDS: { key: keyof InvoiceCustomer; label: string; col: string;
     { key: 'zip_code', label: 'Zip Code', col: 'col-md-4' },
 ];
 
-export default function TravelQuoteShow({ travelQuote, feedback, invoices = [] }: { travelQuote: TravelQuote; feedback: Feedback[]; invoices?: QuoteInvoice[] }) {
+export default function TravelQuoteShow({ travelQuote, feedback, invoices = [], booking = null }: { travelQuote: TravelQuote; feedback: Feedback[]; invoices?: QuoteInvoice[]; booking?: { uid: string; first_name?: string; name?: string; type?: string } | null }) {
     const [activeTab, setActiveTab] = useState('overview');
     const [invoiceIndex, setInvoiceIndex] = useState(0);
     const accepted = invoices[invoiceIndex] ?? invoices[0];
@@ -393,6 +407,8 @@ export default function TravelQuoteShow({ travelQuote, feedback, invoices = [] }
 
     const hasFlightDetails = travelQuote.flight_details && (Array.isArray(travelQuote.flight_details) ? travelQuote.flight_details.length > 0 : Object.keys(travelQuote.flight_details).length > 0);
     const hasHotelDetails = travelQuote.hotel_details && (Array.isArray(travelQuote.hotel_details) ? travelQuote.hotel_details.length > 0 : Object.keys(travelQuote.hotel_details).length > 0);
+    // A hotel added later brings check-in, check-out and nights back
+    const serviceDate = booking?.type && !hasHotelDetails ? SERVICE_DATE[booking.type] : undefined;
     const hasVisaDetails = travelQuote.visa_details && (Array.isArray(travelQuote.visa_details) ? travelQuote.visa_details.length > 0 : Object.keys(travelQuote.visa_details).length > 0);
     const hasTravelDetails = travelQuote.travel_details && (Array.isArray(travelQuote.travel_details) ? travelQuote.travel_details.length > 0 : Object.keys(travelQuote.travel_details).length > 0);
     const hasImages = travelQuote.image_urls && travelQuote.image_urls.length > 0;
@@ -426,6 +442,18 @@ export default function TravelQuoteShow({ travelQuote, feedback, invoices = [] }
                 </nav>
             </div>
 
+            {/* Made from a booking enquiry: link back to it */}
+            {booking && (
+                <div className="alert alert-light border d-flex align-items-center gap-2 py-2 mb-3">
+                    <i className="fa-solid fa-link text-primary"></i>
+                    <span>
+                        Made from booking enquiry of <strong>{booking.first_name || booking.name || 'customer'}</strong>
+                        {booking.type && <span className="text-muted"> ({booking.type})</span>}
+                    </span>
+                    <a href={`/admin/bookings/${booking.uid}`} className="btn btn-outline-primary btn-sm ms-auto">View Booking</a>
+                </div>
+            )}
+
             {/* Header Section */}
             <div className="card mb-3">
                 <div className="card-body">
@@ -436,12 +464,12 @@ export default function TravelQuoteShow({ travelQuote, feedback, invoices = [] }
                                 <span className="badge bg-info">{travelQuote.image_urls?.length || 0} Image(s)</span>
                                 <span className="text-muted small">
                                     <i className="las la-calendar me-1"></i>
-                                    {formatDate(travelQuote.check_in_date)} to {formatDate(travelQuote.checkout_date)}
+                                    {serviceDate ? `${serviceDate}: ${formatDate(travelQuote.check_in_date)}` : `${formatDate(travelQuote.check_in_date)} to ${formatDate(travelQuote.checkout_date)}`}
                                 </span>
-                                <span className="text-muted small">
+                                {!serviceDate && <span className="text-muted small">
                                     <i className="las la-moon me-1"></i>
                                     {travelQuote.night} Nights
-                                </span>
+                                </span>}
                             </div>
                         </div>
                         <div className="text-end">
@@ -552,17 +580,17 @@ export default function TravelQuoteShow({ travelQuote, feedback, invoices = [] }
                                     <InfoField icon="🆔" label="Quote ID" value={travelQuote.uid} />
                                 </div>
                                 <div className="col-md-6">
-                                    <InfoField icon="📅" label="Check-in" value={formatDate(travelQuote.check_in_date)} />
+                                    <InfoField icon="📅" label={serviceDate ?? 'Check-in'} value={formatDate(travelQuote.check_in_date)} />
                                 </div>
-                                <div className="col-md-6">
+                                {!serviceDate && <div className="col-md-6">
                                     <InfoField icon="📅" label="Check-out" value={formatDate(travelQuote.checkout_date)} />
-                                </div>
-                                <div className="col-md-6">
+                                </div>}
+                                {!serviceDate && <div className="col-md-6">
                                     <InfoField icon="🌙" label="Duration" value={`${travelQuote.night} nights`} />
-                                </div>
-                                <div className="col-md-6">
+                                </div>}
+                                {!serviceDate && <div className="col-md-6">
                                     <InfoField icon="🍽️" label="Meal Plan" value={travelQuote.half_board || 'N/A'} />
-                                </div>
+                                </div>}
                                 {travelQuote.start && (
                                     <div className="col-md-6">
                                         <InfoField icon="✈️" label="Departure" value={formatDate(travelQuote.start)} />

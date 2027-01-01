@@ -408,6 +408,15 @@
             (!empty($details['checkout_date']) ? \Carbon\Carbon::parse($details['checkout_date'])->format('d M Y') : ''),
             ' -'
         );
+        // Made from a booking without a hotel: its one date, not check-in, check-out and nights
+        $serviceDate = count($hotels) ? null : ([
+            'flight' => 'FLIGHT BOOKING DATE',
+            'visa' => 'DATE OF ARRIVAL',
+            'transport' => 'PICKUP DATE',
+        ][$details['booking_type'] ?? ''] ?? null);
+        if ($serviceDate) {
+            $stay = !empty($details['check_in_date']) ? \Carbon\Carbon::parse($details['check_in_date'])->format('d M Y') : '';
+        }
         $travellerParts = array_filter([
             ($details['adults'] ?? 0) ? $details['adults'] . ' ADULT' . ($details['adults'] > 1 ? 'S' : '') : null,
             ($details['children'] ?? 0) ? $details['children'] . ' CHILD' . ($details['children'] > 1 ? 'REN' : '') : null,
@@ -423,8 +432,8 @@
             <tr>
                 <td style="padding:6px 10px"><strong>PACKAGE</strong></td>
                 <td style="padding:6px 10px">{{ strtoupper($details['title'] ?? 'Travel Package') }}</td>
-                <td style="padding:6px 10px"><strong>TRAVEL DATES</strong></td>
-                <td style="padding:6px 10px">{{ strtoupper($stay ?: 'N/A') }}@if(!empty($details['nights'])) ({{ $details['nights'] }} NIGHTS)@endif</td>
+                <td style="padding:6px 10px"><strong>{{ $serviceDate ?? 'TRAVEL DATES' }}</strong></td>
+                <td style="padding:6px 10px">{{ strtoupper($stay ?: 'N/A') }}@if(!$serviceDate && !empty($details['nights'])) ({{ $details['nights'] }} NIGHTS)@endif</td>
             </tr>
             <tr>
                 <td style="padding:6px 10px"><strong>TRAVELLERS</strong></td>
@@ -467,7 +476,7 @@
                     <td>{{ strtoupper($flight['airline'] ?? '') }}</td>
                     <td>{{ strtoupper($flight['flightNumber'] ?? '') }}</td>
                     <td>{{ strtoupper($flight['route'] ?? '') }}</td>
-                    <td>{{ $flight['departure'] ?? '-' }} / {{ $flight['arrival'] ?? '-' }}</td>
+                    <td>@if(!empty($flight['date'])){{ strtoupper(\Carbon\Carbon::parse($flight['date'])->format('d M Y')) }}<br>@endif{{ $flight['departure'] ?? '-' }} / {{ $flight['arrival'] ?? '-' }}</td>
                     <td>{{ ($flight['journeyType'] ?? '') === 'inbound' ? 'RETURN' : 'OUTBOUND' }}</td>
                     <td>{{ $itemAmount($flight['price'] ?? null) }}</td>
                 </tr>

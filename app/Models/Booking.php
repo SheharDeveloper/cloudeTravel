@@ -78,6 +78,24 @@ class Booking extends Model
         return $this->hasMany(BookingNote::class);
     }
 
+    /** Emails sent to the customer from the booking page */
+    public function replies(): HasMany
+    {
+        return $this->hasMany(BookingReply::class);
+    }
+
+    /** Staff this booking was forwarded to */
+    public function forwards(): HasMany
+    {
+        return $this->hasMany(BookingForward::class);
+    }
+
+    /** Travel quotes made from this enquiry (Bookings → Create Quotation) */
+    public function travelQuotes(): HasMany
+    {
+        return $this->hasMany(TravelQuote::class);
+    }
+
     /** The website the enquiry was sent from: an Agency, or the superadmin User */
     public function owner(): MorphTo
     {
@@ -86,15 +104,26 @@ class Booking extends Model
 
     /**
      * Only what the signed-in user may see: agency staff see their own agency's
-     * enquiries; the superadmin sees all of them.
+     * enquiries; the superadmin sees all of them. Staff without the permission to
+     * view bookings see only the ones forwarded to them.
      */
     public function scopeVisibleToViewer(Builder $query): Builder
     {
         $agencyUser = Auth::guard('agency')->user();
 
-        return $agencyUser
-            ? $query->where('owner_type', Agency::class)->where('owner_id', $agencyUser->agency_id)
-            : $query;
+        $viewer = $agencyUser ?? Auth::guard('web')->user();
+        $isStaff = $agencyUser ? ! $agencyUser->is_owner : $viewer?->type === 'staff';
+
+        if ($agencyUser) {
+            $query->where('owner_type', Agency::class)->where('owner_id', $agencyUser->agency_id);
+        }
+        if ($isStaff && ! $viewer->hasRole('superadmin') && ! $viewer->checkPermissionTo('booking.view')) {
+            $query->whereHas('forwards', fn (Builder $forward) => $forward
+                ->where('staff_type', get_class($viewer))
+                ->where('staff_id', $viewer->id));
+        }
+
+        return $query;
     }
 
     public function getRouteKeyName()

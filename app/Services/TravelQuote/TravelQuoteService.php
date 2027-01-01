@@ -3,6 +3,7 @@
 namespace App\Services\TravelQuote;
 
 use App\Models\Agency;
+use App\Models\Booking;
 use App\Models\TravelQuote;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Http\UploadedFile;
@@ -16,7 +17,10 @@ class TravelQuoteService
     public function getAllQuotes()
     {
         // Only the signed-in agency's own quotes
-        return TravelQuote::ownedByCurrentAgency()->with('feedback')->orderBy('created_at', 'desc')->get();
+        return TravelQuote::ownedByCurrentAgency()->with('feedback')
+            // The service of the booking it was made from (flight, visa…), for the edit form's date
+            ->addSelect(['booking_type' => Booking::select('type')->whereColumn('bookings.id', 'travel_quotes.booking_id')->limit(1)])
+            ->orderBy('created_at', 'desc')->get();
     }
 
     /**

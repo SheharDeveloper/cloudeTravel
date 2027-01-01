@@ -29,6 +29,8 @@ class PublicQuotePreviewController extends Controller
 
         return inertia('Public/QuotePreview', [
             'travelQuote' => $travelQuote,
+            // The booking's service (flight, visa…), for the date's name. Only the type: this page is public
+            'service' => $travelQuote->booking()->value('type'),
             'hasPreviousFeedback' => $hasPreviousFeedback,
             'feedbackStatus' => $feedbackStatus,
             'brand' => $this->brand($travelQuote),

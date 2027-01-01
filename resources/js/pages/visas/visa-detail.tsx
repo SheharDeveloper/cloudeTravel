@@ -161,7 +161,7 @@ export default function VisaDetail({ visa }: { visa: VisaData }) {
                     <h3 style={{ fontSize: '18px', fontWeight: 700, color: '#0499ff', marginBottom: '20px', textAlign: 'center' }}>
                         Search & Get Quote
                     </h3>
-                    <VisasSearchForm prefilledVisaType={visa.name} disableVisaType={true} />
+                    <VisasSearchForm prefilledVisa={visa} disableVisaType={true} />
                 </div>
             </div>
         </>

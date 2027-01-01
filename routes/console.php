@@ -15,3 +15,9 @@ Artisan::command('attendance:auto-checkout', function () {
 })->purpose('Check out staff whose shift time limit has passed');
 
 Schedule::command('attendance:auto-checkout')->everyMinute();
+
+// Downloads the airport list again (database/data/airports.json); only needed when airports change
+Artisan::command('airports:refresh', function () {
+    $count = app(\App\Services\AirportService::class)->refresh();
+    $this->info("Saved {$count} airports.");
+})->purpose('Download the airport list used by the search forms');

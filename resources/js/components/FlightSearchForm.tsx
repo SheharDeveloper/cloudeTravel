@@ -105,9 +105,9 @@ function LegDateField({ value, onChange, minDate }: { value: string; onChange: (
                 onMouseEnter={(e) => (e.currentTarget.style.borderColor = '#0499ff')}
                 onMouseLeave={(e) => (e.currentTarget.style.borderColor = open ? '#0499ff' : '#ddd')}
             >
-                <i className="fa fa-calendar ct-icon" style={{ fontSize: '13px', color: '#999', marginRight: '8px' }}></i>
-                <span style={{ flex: 1, fontSize: '12px', fontWeight: 600, color: value ? '#333' : '#999' }}>{value ? fmtDate(value) : 'Departure'}</span>
-                <i className="fa fa-chevron-down" style={{ fontSize: '11px', color: '#999' }}></i>
+                <i className="fa fa-calendar ct-icon" style={{ fontSize: '16px', color: '#000000', marginRight: '12px' }}></i>
+                <span style={{ flex: 1, fontSize: '13px', fontWeight: 600, color: '#000000' }}>{value ? fmtDate(value) : 'Departure'}</span>
+                <i className="fa fa-chevron-down" style={{ fontSize: '14px', color: '#000000' }}></i>
             </div>
             {open && (
                 // Kept inside the form's right edge (the calendar is centred on this box)
@@ -434,13 +434,13 @@ export default function FlightSearchForm({
                         }}
                     >
                         {/* Calendar Icon */}
-                        <div className="ct-icon" style={{ fontSize: '13px', color: '#999', marginRight: '8px', display: 'flex', alignItems: 'center' }}>
+                        <div className="ct-icon" style={{ fontSize: '16px', color: '#000000', marginRight: '12px', display: 'flex', alignItems: 'center' }}>
                             <i className="fa fa-calendar"></i>
                         </div>
 
                         {/* Departure Date */}
                         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-                            <div style={{ fontSize: '12px', color: '#333', fontWeight: 600 }}>
+                            <div style={{ fontSize: '13px', color: '#000000', fontWeight: 600 }}>
                                 {departureDate ? new Date(departureDate).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Departure'}
                             </div>
                         </div>
@@ -453,14 +453,14 @@ export default function FlightSearchForm({
                         {/* Return Date (only for Round Trip) */}
                         {tripType === 'roundtrip' && (
                             <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-                                <div style={{ fontSize: '12px', color: '#333', fontWeight: 600 }}>
+                                <div style={{ fontSize: '13px', color: '#000000', fontWeight: 600 }}>
                                     {returnDate ? new Date(returnDate).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Return'}
                                 </div>
                             </div>
                         )}
 
                         {/* Chevron Icon */}
-                        <div style={{ fontSize: '12px', color: '#999', marginLeft: '8px', display: 'flex', alignItems: 'center' }}>
+                        <div style={{ fontSize: '14px', color: '#000000', marginLeft: '12px', display: 'flex', alignItems: 'center' }}>
                             <i className="fa fa-chevron-down"></i>
                         </div>
                     </div>

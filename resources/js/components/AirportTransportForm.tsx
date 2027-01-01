@@ -1,12 +1,75 @@
 import { useState, useRef, useEffect } from 'react';
 import BookingModal from '@/components/BookingModal';
+import CalendarDateRangePicker from '@/components/CalendarDateRangePicker';
+import type { Airport } from '@/components/flight/AirportLocationPicker';
+
+const todayStr = () => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+};
+
+/** A date box with the same calendar as the hotel and flight search */
+function DateField({ label, placeholder, value, minDate, onChange }: { label: string; placeholder: string; value: string; minDate: string; onChange: (date: string) => void }) {
+    const [open, setOpen] = useState(false);
+    const ref = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        const close = (e: MouseEvent) => {
+            if (ref.current && !ref.current.contains(e.target as Node)) {
+                setOpen(false);
+            }
+        };
+
+        document.addEventListener('mousedown', close);
+        return () => document.removeEventListener('mousedown', close);
+    }, []);
+
+    return (
+        <div ref={ref} className="ct-field" style={{ position: 'relative', width: '100%' }}>
+            <label style={{ display: 'block', fontSize: '10px', color: '#000000', marginBottom: '4px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>{label}</label>
+            <div
+                className="ct-box"
+                onClick={() => setOpen(!open)}
+                style={{ display: 'flex', alignItems: 'center', height: '40px', border: '1px solid #ddd', borderRadius: '6px', background: '#fff', transition: 'all 0.3s', cursor: 'pointer', padding: '0 12px' }}
+                onMouseEnter={(e) => {
+                    e.currentTarget.style.borderColor = '#0499ff';
+                    e.currentTarget.style.boxShadow = '0 0 0 3px rgba(4, 153, 255, 0.1)';
+                }}
+                onMouseLeave={(e) => {
+                    e.currentTarget.style.borderColor = '#ddd';
+                    e.currentTarget.style.boxShadow = 'none';
+                }}
+            >
+                <div className="ct-icon" style={{ fontSize: '16px', color: '#000000', marginRight: '12px', display: 'flex', alignItems: 'center' }}>
+                    <i className="fa fa-calendar"></i>
+                </div>
+                <div style={{ flex: 1, fontSize: '13px', color: '#000000', fontWeight: 600 }}>
+                    {value ? new Date(`${value}T00:00:00`).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' }) : placeholder}
+                </div>
+                <div style={{ fontSize: '14px', color: '#000000', marginLeft: '12px', display: 'flex', alignItems: 'center' }}>
+                    <i className="fa fa-chevron-down"></i>
+                </div>
+            </div>
+            {open && (
+                <CalendarDateRangePicker
+                    departureDate={value}
+                    returnDate=""
+                    tripType="oneway"
+                    minDate={minDate}
+                    onDateChange={(date) => onChange(date)}
+                    onClose={() => setOpen(false)}
+                />
+            )}
+        </div>
+    );
+}
 
 export default function AirportTransportForm(): React.ReactElement {
     const [tripType, setTripType] = useState('oneway');
+    // The chosen place as text ("LHR - London Heathrow Airport, London")
     const [pickupAirport, setPickupAirport] = useState('');
     const [pickupSearch, setPickupSearch] = useState('');
     const [destinationLocation, setDestinationLocation] = useState('');
-    const [destinationSearch, setDestinationSearch] = useState('');
     const [pickupDate, setPickupDate] = useState('');
     const [pickupTime, setPickupTime] = useState('12:00');
     const [returnDate, setReturnDate] = useState('');
@@ -15,19 +78,16 @@ export default function AirportTransportForm(): React.ReactElement {
     const [returnDestinationLocation, setReturnDestinationLocation] = useState('');
     const [passengers, setPassengers] = useState(1);
     const [showPickupDropdown, setShowPickupDropdown] = useState(false);
-    const [showDestinationDropdown, setShowDestinationDropdown] = useState(false);
     const [showBookingModal, setShowBookingModal] = useState(false);
+    const [airports, setAirports] = useState<Airport[]>([]);
+    const [loadingAirports, setLoadingAirports] = useState(false);
 
     const pickupRef = useRef<HTMLDivElement>(null);
-    const destinationRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
         const handleClickOutside = (event: MouseEvent) => {
             if (pickupRef.current && !pickupRef.current.contains(event.target as Node)) {
                 setShowPickupDropdown(false);
-            }
-            if (destinationRef.current && !destinationRef.current.contains(event.target as Node)) {
-                setShowDestinationDropdown(false);
             }
         };
 
@@ -35,45 +95,28 @@ export default function AirportTransportForm(): React.ReactElement {
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, []);
 
-    const airportList = [
-        { code: 'LON', name: 'London - Heathrow Airport' },
-        { code: 'LGW', name: 'London - Gatwick Airport' },
-        { code: 'JFK', name: 'New York - JFK Airport' },
-        { code: 'LAX', name: 'Los Angeles - LAX Airport' },
-        { code: 'CDG', name: 'Paris - Charles de Gaulle' },
-        { code: 'DXB', name: 'Dubai - International Airport' },
-        { code: 'SIN', name: 'Singapore - Changi Airport' },
-        { code: 'HND', name: 'Tokyo - Haneda Airport' },
-    ];
+    // Airports worldwide, the same search as the flight form (nothing typed: the default list)
+    const airportQuery = pickupSearch.trim();
+    useEffect(() => {
+        if (!showPickupDropdown) return;
+        setAirports([]);
+        setLoadingAirports(airportQuery.length !== 1);
+        if (airportQuery.length === 1) return;
+        let live = true;
+        const timer = window.setTimeout(() => {
+            fetch(`/api/locations/airports/search?q=${encodeURIComponent(airportQuery)}`, { headers: { Accept: 'application/json' } })
+                .then((res) => (res.ok ? res.json() : { airports: [] }))
+                .then((data) => { if (live) setAirports(data.airports ?? []); })
+                .catch(() => {})
+                .finally(() => { if (live) setLoadingAirports(false); });
+        }, airportQuery ? 150 : 0);
+        return () => { live = false; window.clearTimeout(timer); };
+    }, [airportQuery, showPickupDropdown]);
 
-    const locationList = [
-        'Downtown City Center',
-        'Hotel Zone',
-        'Business District',
-        'Airport Terminal',
-        'Railway Station',
-        'Shopping Mall',
-        'Beach Resort',
-        'Convention Center',
-    ];
-
-    const filterAirports = (search: string) => {
-        if (!search) return airportList;
-        return airportList.filter(airport =>
-            airport.code.toLowerCase().includes(search.toLowerCase()) ||
-            airport.name.toLowerCase().includes(search.toLowerCase())
-        );
-    };
-
-    const filterLocations = (search: string) => {
-        if (!search) return locationList;
-        return locationList.filter(location =>
-            location.toLowerCase().includes(search.toLowerCase())
-        );
-    };
+    const airportText = (airport: Airport) => `${airport.iata} - ${airport.name}${airport.city ? `, ${airport.city}` : ''}`;
 
     const handleSearch = () => {
-        if (!pickupAirport || !destinationLocation || !pickupDate) {
+        if (!pickupAirport || !destinationLocation.trim() || !pickupDate) {
             alert('Please fill in all required fields');
             return;
         }
@@ -170,8 +213,8 @@ export default function AirportTransportForm(): React.ReactElement {
                     <input
                         className="ct-box"
                         type="text"
-                        placeholder='Pick-up location'
-                        value={pickupAirport ? `${airportList.find(a => a.code === pickupAirport)?.code} - ${airportList.find(a => a.code === pickupAirport)?.name}` : pickupSearch}
+                        placeholder='City, airport or code (e.g. LHR)'
+                        value={pickupAirport || pickupSearch}
                         onChange={(e) => {
                             setPickupSearch(e.target.value);
                             setPickupAirport('');
@@ -190,12 +233,12 @@ export default function AirportTransportForm(): React.ReactElement {
                     />
                     {showPickupDropdown && (
                         <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, marginTop: '6px', background: '#fff', borderRadius: '6px', boxShadow: '0 4px 16px rgba(0,0,0,.12)', zIndex: 100, maxHeight: '200px', overflowY: 'auto' }}>
-                            {filterAirports(pickupSearch).length > 0 ? (
-                                filterAirports(pickupSearch).map(airport => (
+                            {airports.length > 0 ? (
+                                airports.map((airport) => (
                                     <div
-                                        key={airport.code}
+                                        key={airport.iata}
                                         onClick={() => {
-                                            setPickupAirport(airport.code);
+                                            setPickupAirport(airportText(airport));
                                             setPickupSearch('');
                                             setShowPickupDropdown(false);
                                         }}
@@ -203,18 +246,21 @@ export default function AirportTransportForm(): React.ReactElement {
                                         onMouseEnter={(e) => e.currentTarget.style.background = '#f9f9f9'}
                                         onMouseLeave={(e) => e.currentTarget.style.background = '#fff'}
                                     >
-                                        <strong>{airport.code}</strong> - {airport.name}
+                                        <strong>{airport.iata}</strong> - {airport.name}
+                                        <div style={{ fontSize: '11px', color: '#666', marginTop: '2px' }}>{[airport.city, airport.country_name].filter(Boolean).join(', ')}</div>
                                     </div>
                                 ))
                             ) : (
-                                <div style={{ padding: '12px', color: '#000000', fontSize: '13px', textAlign: 'center' }}>No airports found</div>
+                                <div style={{ padding: '12px', color: '#000000', fontSize: '13px', textAlign: 'center' }}>
+                                    {loadingAirports ? 'Searching airports...' : airportQuery.length === 1 ? 'Type one more letter' : 'No airports found'}
+                                </div>
                             )}
                         </div>
                     )}
                 </div>
 
                 {/* Drop-off Location */}
-                <div ref={destinationRef} className="ct-field" style={{ position: 'relative', width: '100%' }}>
+                <div className="ct-field" style={{ position: 'relative', width: '100%' }}>
                     <label style={{ display: 'block', fontSize: '10px', color: '#000000', marginBottom: '4px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
                         TO
                     </label>
@@ -224,16 +270,14 @@ export default function AirportTransportForm(): React.ReactElement {
                     <input
                         className="ct-box"
                         type="text"
-                        placeholder='Drop-off location'
-                        value={destinationLocation || destinationSearch}
+                        placeholder='Hotel, address or place'
+                        autoComplete="off"
+                        value={destinationLocation}
                         onChange={(e) => {
-                            setDestinationSearch(e.target.value);
-                            setDestinationLocation('');
-                            setShowDestinationDropdown(true);
+                            setDestinationLocation(e.target.value);
                         }}
                         style={{ width: '100%', padding: '8px 12px 8px 40px', border: '1px solid #ddd', borderRadius: '6px', fontSize: '13px', height: '40px', boxSizing: 'border-box', transition: 'all 0.3s', fontWeight: 500, lineHeight: '24px', verticalAlign: 'middle' }}
                         onFocus={(e) => {
-                            setShowDestinationDropdown(true);
                             e.currentTarget.style.borderColor = '#0499ff';
                             e.currentTarget.style.boxShadow = '0 0 0 3px rgba(4, 153, 255, 0.1)';
                         }}
@@ -242,29 +286,6 @@ export default function AirportTransportForm(): React.ReactElement {
                             e.currentTarget.style.boxShadow = 'none';
                         }}
                     />
-                    {showDestinationDropdown && (
-                        <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, marginTop: '6px', background: '#fff', borderRadius: '6px', boxShadow: '0 4px 16px rgba(0,0,0,.12)', zIndex: 100, maxHeight: '200px', overflowY: 'auto' }}>
-                            {filterLocations(destinationSearch).length > 0 ? (
-                                filterLocations(destinationSearch).map(location => (
-                                    <div
-                                        key={location}
-                                        onClick={() => {
-                                            setDestinationLocation(location);
-                                            setDestinationSearch('');
-                                            setShowDestinationDropdown(false);
-                                        }}
-                                        style={{ padding: '12px 12px', borderBottom: '1px solid #f0f0f0', cursor: 'pointer', fontSize: '13px', color: '#000000', transition: 'background 0.2s' }}
-                                        onMouseEnter={(e) => e.currentTarget.style.background = '#f9f9f9'}
-                                        onMouseLeave={(e) => e.currentTarget.style.background = '#fff'}
-                                    >
-                                        {location}
-                                    </div>
-                                ))
-                            ) : (
-                                <div style={{ padding: '12px', color: '#000000', fontSize: '13px', textAlign: 'center' }}>No locations found</div>
-                            )}
-                        </div>
-                    )}
                 </div>
 
                 {/* Swap Button - Centered between FROM and TO */}
@@ -272,8 +293,9 @@ export default function AirportTransportForm(): React.ReactElement {
                     className="ct-swap"
                     onClick={() => {
                         const temp = pickupAirport;
-                        setPickupAirport(destinationLocation as any);
-                        setDestinationLocation(temp as any);
+                        setPickupAirport(destinationLocation);
+                        setDestinationLocation(temp);
+                        setPickupSearch('');
                     }}
                     style={{ position: 'absolute', top: 'calc(50% + 7px)', left: '50%', transform: 'translateX(-50%) translateY(-50%)', background: '#fff', border: '1px solid #ddd', borderRadius: '50%', cursor: 'pointer', fontSize: '13px', transition: 'all 0.3s ease', display: 'flex', alignItems: 'center', justifyContent: 'center', height: '36px', width: '36px', zIndex: 15, boxShadow: '0 2px 8px rgba(0,0,0,0.08)' }}
                     onMouseEnter={(e) => {
@@ -294,27 +316,19 @@ export default function AirportTransportForm(): React.ReactElement {
             {/* Row 2: Date, Time & Passengers */}
             <div className="ct-row" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '16px', marginBottom: '14px', alignItems: 'flex-start' }}>
                 {/* Pickup Date */}
-                <div className="ct-field" style={{ position: 'relative', width: '100%' }}>
-                    <label style={{ display: 'block', fontSize: '10px', color: '#000000', marginBottom: '4px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>DATES</label>
-                    <div className="ct-icon" style={{ position: 'absolute', left: '12px', top: '65%', transform: 'translateY(-50%)', fontSize: '13px', color: '#999', pointerEvents: 'none', zIndex: 5 }}>
-                        <i className="fa fa-calendar"></i>
-                    </div>
-                    <input
-                        className="ct-box"
-                        type="date"
-                        value={pickupDate}
-                        onChange={(e) => setPickupDate(e.target.value)}
-                        style={{ width: '100%', padding: '8px 12px 8px 40px', border: '1px solid #ddd', borderRadius: '6px', fontSize: '13px', height: '40px', boxSizing: 'border-box', transition: 'all 0.3s', cursor: 'pointer', fontWeight: 500, lineHeight: '24px', verticalAlign: 'middle' }}
-                        onFocus={(e) => {
-                            e.currentTarget.style.borderColor = '#0499ff';
-                            e.currentTarget.style.boxShadow = '0 0 0 3px rgba(4, 153, 255, 0.1)';
-                        }}
-                        onBlur={(e) => {
-                            e.currentTarget.style.borderColor = '#ddd';
-                            e.currentTarget.style.boxShadow = 'none';
-                        }}
-                    />
-                </div>
+                <DateField
+                    label="DATES"
+                    placeholder="Pick-up date"
+                    value={pickupDate}
+                    minDate={todayStr()}
+                    onChange={(date) => {
+                        setPickupDate(date);
+                        // The return can't be before the pick-up
+                        if (returnDate && returnDate < date) {
+                            setReturnDate('');
+                        }
+                    }}
+                />
 
                 {/* Pickup Time */}
                 <div className="ct-field" style={{ position: 'relative', width: '100%' }}>
@@ -413,27 +427,7 @@ export default function AirportTransportForm(): React.ReactElement {
                     {/* Return Row 2: Return Date & Time */}
                     <div className="ct-row" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '14px', alignItems: 'flex-start' }}>
                         {/* Return Date */}
-                        <div className="ct-field" style={{ position: 'relative', width: '100%' }}>
-                            <label style={{ display: 'block', fontSize: '10px', color: '#000000', marginBottom: '4px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>RETURN WHEN</label>
-                            <div className="ct-icon" style={{ position: 'absolute', left: '12px', top: '65%', transform: 'translateY(-50%)', fontSize: '13px', color: '#999', pointerEvents: 'none', zIndex: 5 }}>
-                                <i className="fa fa-calendar"></i>
-                            </div>
-                            <input
-                                className="ct-box"
-                                type="date"
-                                value={returnDate}
-                                onChange={(e) => setReturnDate(e.target.value)}
-                                style={{ width: '100%', padding: '8px 12px 8px 40px', border: '1px solid #ddd', borderRadius: '6px', fontSize: '13px', height: '40px', boxSizing: 'border-box', transition: 'all 0.3s', cursor: 'pointer', fontWeight: 500, lineHeight: '24px', verticalAlign: 'middle' }}
-                        onFocus={(e) => {
-                            e.currentTarget.style.borderColor = '#0499ff';
-                            e.currentTarget.style.boxShadow = '0 0 0 3px rgba(4, 153, 255, 0.1)';
-                        }}
-                        onBlur={(e) => {
-                            e.currentTarget.style.borderColor = '#ddd';
-                            e.currentTarget.style.boxShadow = 'none';
-                        }}
-                            />
-                        </div>
+                        <DateField label="RETURN WHEN" placeholder="Return date" value={returnDate} minDate={pickupDate || todayStr()} onChange={setReturnDate} />
 
                         {/* Return Time */}
                         <div className="ct-field" style={{ position: 'relative', width: '100%' }}>
@@ -510,14 +504,14 @@ export default function AirportTransportForm(): React.ReactElement {
                 onSuccess={handleBookingSuccess}
                 searchDetails={{
                     tripType,
-                    pickupAirport: pickupAirport ? `${pickupAirport} - ${airportList.find(a => a.code === pickupAirport)?.name}` : '',
+                    pickupAirport,
                     destinationLocation,
                     pickupDate,
                     pickupTime,
                     returnDate: tripType === 'return' ? returnDate : undefined,
                     returnTime: tripType === 'return' ? returnTime : undefined,
                     returnPickupLocation: tripType === 'return' ? (returnPickupLocation || destinationLocation) : undefined,
-                    returnDestinationLocation: tripType === 'return' ? (returnDestinationLocation || (pickupAirport ? `${pickupAirport} - ${airportList.find(a => a.code === pickupAirport)?.name}` : '')) : undefined,
+                    returnDestinationLocation: tripType === 'return' ? (returnDestinationLocation || pickupAirport) : undefined,
                     passengers,
                 }}
                 serviceType="airport-transfer"
